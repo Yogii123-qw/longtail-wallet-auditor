@@ -57,7 +57,7 @@ async function readJsonBody(req) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-const server = createServer(async (req, res) => {
+export async function handler(req, res) {
   res.setHeader("x-content-type-options", "nosniff");
   res.setHeader("referrer-policy", "no-referrer");
   res.setHeader(
@@ -122,11 +122,15 @@ const server = createServer(async (req, res) => {
   } catch (err) {
     sendJson(res, 500, { ok: false, error: "Internal server error" });
   }
-});
+}
 
-server.headersTimeout = 60_000;
-server.requestTimeout = 120_000;
-server.listen(port, () => {
-  console.log(`LongTail Wallet Auditor listening on http://localhost:${port}`);
-  console.log(`CoinGecko connected: ${coingecko.connected ? "yes" : "no (set COINGECKO_API_KEY)"}`);
-});
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+if (isMain) {
+  const server = createServer(handler);
+  server.headersTimeout = 60_000;
+  server.requestTimeout = 120_000;
+  server.listen(port, () => {
+    console.log(`LongTail Wallet Auditor listening on http://localhost:${port}`);
+    console.log(`CoinGecko connected: ${coingecko.connected ? "yes" : "no (set COINGECKO_API_KEY)"}`);
+  });
+}
