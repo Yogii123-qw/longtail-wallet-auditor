@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: longtail-wallet-auditor
+    runtime: node
+    plan: free
+    buildCommand: echo "No dependencies to install"
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: COINGECKO_API_KEY
+        sync: false
+      - key: COINGECKO_API_BASE
+        value: https://pro-api.coingecko.com/api/v3
+      - key: COINGECKO_API_KEY_HEADER
+        value: x-cg-pro-api-key

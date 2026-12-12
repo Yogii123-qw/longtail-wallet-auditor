@@ -1,0 +1,296 @@
+import { isValidSolanaAddress } from "./base58.js";
+import { SPL_TOKEN_PROGRAM, TOKEN_2022_PROGRAM } from "./solana.js";
+import { scoreToken } from "./scoring.js";
+import { buildMemo } from "./memo.js";
+
+export const MAX_AUDIT_TOKENS = 25;
+
+const num = (x) => {
+  if (x === null || x === undefined || x === "") return null;
+  const n = Number(x);
+  return Number.isFinite(n) ? n : null;
+};
+
+async function mapPool(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function run() {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await worker(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return results;
+}
+
+function authorityFlag(value) {
+  // CoinGecko reports "yes" or "no" for authority status, or null.
+  if (value === "yes") return true;
+  if (value === "no") return false;
+  return null;
+}
+
+export async function auditWallet(address, { solana, coingecko, now = () => new Date(), snapshot = null }) {
+  const startedAt = now().toISOString();
+  const steps = [];
+  if (!isValidSolanaAddress(address ?? "")) {
+    const err = new Error("Invalid Solana address. Paste a base58 public key of 32 bytes.");
+    err.code = "invalid_address";
+    throw err;
+  }
+  const wallet = address.trim();
+
+  const balance = await solana.getSolBalance(wallet);
+  steps.push({ step: "Read SOL balance from Solana RPC", at: now().toISOString() });
+
+  const [spl, token2022] = await Promise.all([
+    solana.getTokenAccounts(wallet, SPL_TOKEN_PROGRAM),
+    solana.getTokenAccounts(wallet, TOKEN_2022_PROGRAM),
+  ]);
+  steps.push({
+    step: `Read token accounts from Solana RPC (${spl.accounts.length} SPL Token, ${token2022.accounts.length} Token-2022)`,
+    at: now().toISOString(),
+  });
+
+  const nonzero = [...spl.accounts, ...token2022.accounts].filter((a) => a.rawAmount !== "0");
+  // One row per mint. A wallet can hold several accounts for the same mint,
+  // so balances are summed in UI units for display and ordering.
+  const byMint = new Map();
+  for (const account of nonzero) {
+    const existing = byMint.get(account.mint);
+    if (existing) {
+      existing.accountCount += 1;
+      existing.uiAmount = (existing.uiAmount ?? 0) + (account.uiAmount ?? 0);
+    } else {
+      byMint.set(account.mint, { ...account, accountCount: 1 });
+    }
+  }
+  const holdings = [...byMint.values()];
+
+  // Price lookup first when CoinGecko is connected, so the 25 token audit cap
+  // keeps the most valuable holdings. Without a key, ordering falls back to
+  // raw UI amount and the result says so.
+  let priceAttributes = null;
+  let priceEvidence = null;
+  let priceError = null;
+  if (coingecko.connected && holdings.length > 0) {
+    try {
+      const priced = await coingecko.tokenPrices(holdings.slice(0, 100).map((h) => h.mint));
+      priceAttributes = priced.attributes;
+      priceEvidence = priced.evidence;
+      steps.push({ step: "Fetched CoinGecko token prices", at: now().toISOString() });
+    } catch (err) {
+      priceError = err.message;
+      steps.push({ step: `CoinGecko token prices unavailable: ${err.message}`, at: now().toISOString() });
+    }
+  }
+
+  const priceOf = (mint) => num(priceAttributes?.token_prices?.[mint]);
+  for (const holding of holdings) {
+    holding.priceUsd = priceOf(holding.mint);
+    holding.valueUsd =
+      holding.priceUsd !== null && holding.uiAmount !== null
+        ? holding.priceUsd * holding.uiAmount
+        : null;
+  }
+  const orderingBasis = priceAttributes ? "usd_value" : "ui_amount";
+  holdings.sort((a, b) => {
+    const av = orderingBasis === "usd_value" ? a.valueUsd ?? -1 : a.uiAmount ?? 0;
+    const bv = orderingBasis === "usd_value" ? b.valueUsd ?? -1 : b.uiAmount ?? 0;
+    return bv - av;
+  });
+  const audited = holdings.slice(0, MAX_AUDIT_TOKENS);
+  const skippedCount = holdings.length - audited.length;
+
+  let mintInfos = new Map();
+  let mintEvidence = [];
+  let mintError = null;
+  if (audited.length > 0) {
+    try {
+      const fetched = await solana.getMintInfos(audited.map((h) => h.mint));
+      mintInfos = fetched.mints;
+      mintEvidence = fetched.evidence;
+      steps.push({ step: "Checked mint and freeze authority on Solana RPC", at: now().toISOString() });
+    } catch (err) {
+      mintError = err.message;
+      steps.push({ step: `Mint authority check unavailable: ${err.message}`, at: now().toISOString() });
+    }
+  }
+
+  const tokens = await mapPool(audited, 5, async (holding) => {
+    const evidence = [];
+    if (priceEvidence) evidence.push(priceEvidence);
+    evidence.push(...mintEvidence);
+    const errors = [];
+    let info = null;
+    let holders = null;
+    if (coingecko.connected) {
+      try {
+        const res = await coingecko.tokenInfo(holding.mint);
+        info = res.attributes;
+        evidence.push(res.evidence);
+      } catch (err) {
+        errors.push(`Token info: ${err.message}`);
+      }
+      try {
+        const res = await coingecko.topHolders(holding.mint);
+        holders = res.attributes;
+        evidence.push(res.evidence);
+      } catch (err) {
+        errors.push(`Top holders: ${err.message}`);
+      }
+    }
+    if (priceError) errors.push(`Token prices: ${priceError}`);
+    if (mintError) errors.push(`Mint authority check: ${mintError}`);
+
+    const chain = mintInfos.get(holding.mint) ?? null;
+    const chainMintActive = chain ? chain.mintAuthority !== null : null;
+    const chainFreezeActive = chain ? chain.freezeAuthority !== null : null;
+    const cgMintActive = authorityFlag(info?.mint_authority);
+    const cgFreezeActive = authorityFlag(info?.freeze_authority);
+    const flags = [];
+    if (chainMintActive !== null && cgMintActive !== null && chainMintActive !== cgMintActive) {
+      flags.push("Mint authority differs between Solana RPC and CoinGecko");
+    }
+    if (chainFreezeActive !== null && cgFreezeActive !== null && chainFreezeActive !== cgFreezeActive) {
+      flags.push("Freeze authority differs between Solana RPC and CoinGecko");
+    }
+    if (chain?.extensions?.length) {
+      flags.push(`Token-2022 extensions present: ${chain.extensions.join(", ")}`);
+    }
+
+    let top10Percent = num(info?.holders?.distribution_percentage?.top_10);
+    let top10Source = top10Percent !== null ? "CoinGecko holder distribution" : null;
+    if (Array.isArray(holders?.holders) && holders.holders.length > 0) {
+      const sum = holders.holders.reduce((acc, h) => acc + (num(h.percentage) ?? 0), 0);
+      top10Percent = Math.round(sum * 10000) / 10000;
+      top10Source = "CoinGecko top holders sum";
+    }
+
+    const scored = scoreToken({
+      top10Percent,
+      poolScore: num(info?.gt_score_details?.pool),
+      gtScore: num(info?.gt_score),
+      mintAuthorityActive: chainMintActive ?? cgMintActive,
+      freezeAuthorityActive: chainFreezeActive ?? cgFreezeActive,
+      holderCount: num(info?.holders?.count),
+      change24hPercent: num(priceAttributes?.h24_price_change_percentage?.[holding.mint]),
+      volume24hUsd: num(priceAttributes?.h24_volume_usd?.[holding.mint]),
+    });
+
+    return {
+      mint: holding.mint,
+      name: info?.name ?? null,
+      symbol: info?.symbol ?? null,
+      metadataSource: info ? "CoinGecko token info" : null,
+      gtVerified: info?.gt_verified ?? null,
+      accountCount: holding.accountCount,
+      uiAmount: holding.uiAmount,
+      decimals: holding.decimals,
+      priceUsd: holding.priceUsd,
+      valueUsd: holding.valueUsd,
+      marketCapUsd: num(priceAttributes?.market_cap_usd?.[holding.mint]),
+      reserveUsd: num(priceAttributes?.total_reserve_in_usd?.[holding.mint]),
+      change24hPercent: num(priceAttributes?.h24_price_change_percentage?.[holding.mint]),
+      volume24hUsd: num(priceAttributes?.h24_volume_usd?.[holding.mint]),
+      gtScore: num(info?.gt_score),
+      gtScoreDetails: info?.gt_score_details ?? null,
+      holderCount: num(info?.holders?.count),
+      holdersLastUpdated: info?.holders?.last_updated ?? holders?.last_updated_at ?? null,
+      top10Percent,
+      top10Source,
+      topHolders: Array.isArray(holders?.holders)
+        ? holders.holders.map((h) => ({
+            rank: h.rank ?? null,
+            address: h.address ?? null,
+            label: h.label ?? null,
+            percentage: num(h.percentage),
+          }))
+        : null,
+      chain: chain
+        ? {
+            ownerProgram: chain.ownerProgram,
+            mintAuthority: chain.mintAuthority,
+            freezeAuthority: chain.freezeAuthority,
+            supply: chain.supply,
+            decimals: chain.decimals,
+            extensions: chain.extensions,
+          }
+        : null,
+      coingeckoAuthority: { mint: info?.mint_authority ?? null, freeze: info?.freeze_authority ?? null },
+      flags,
+      errors,
+      score: scored.score,
+      band: scored.band,
+      scoreReason: scored.reason,
+      components: scored.components,
+      coveragePercent: scored.coveragePercent,
+      evidence,
+    };
+  });
+
+  tokens.sort((a, b) => {
+    if (a.score === null && b.score === null) return (b.valueUsd ?? 0) - (a.valueUsd ?? 0);
+    if (a.score === null) return 1;
+    if (b.score === null) return -1;
+    return b.score - a.score;
+  });
+  steps.push({ step: "Scored and ranked tokens deterministically", at: now().toISOString() });
+
+  const result = {
+    wallet,
+    startedAt,
+    finishedAt: now().toISOString(),
+    coingeckoConnected: coingecko.connected,
+    solLamports: balance.lamports,
+    solBalance: balance.lamports !== null ? balance.lamports / 1e9 : null,
+    tokenAccountCount: spl.accounts.length + token2022.accounts.length,
+    nonzeroMintCount: holdings.length,
+    auditedCount: tokens.length,
+    skippedCount,
+    orderingBasis,
+    scoredCount: tokens.filter((t) => t.score !== null).length,
+    steps,
+    walletEvidence: [balance.evidence, spl.evidence, token2022.evidence],
+    tokens,
+    diff: snapshot ? diffSnapshots(snapshot, tokens) : null,
+  };
+  result.memo = buildMemo(result);
+  return result;
+}
+
+export function diffSnapshots(snapshot, currentTokens) {
+  const previous = new Map((snapshot?.tokens ?? []).map((t) => [t.mint, t]));
+  const changes = [];
+  for (const token of currentTokens) {
+    const before = previous.get(token.mint);
+    if (!before) {
+      changes.push({ mint: token.mint, change: "new_token" });
+      continue;
+    }
+    const entry = { mint: token.mint, change: "compared" };
+    if (before.score !== null && token.score !== null) {
+      entry.scoreDelta = Math.round((token.score - before.score) * 10) / 10;
+    }
+    if (before.holderCount !== null && token.holderCount !== null) {
+      entry.holderCountDelta = token.holderCount - before.holderCount;
+    }
+    const beforeMint = before.chain?.mintAuthority ?? null;
+    const nowMint = token.chain?.mintAuthority ?? null;
+    if (beforeMint !== nowMint) entry.mintAuthorityChanged = true;
+    const beforeFreeze = before.chain?.freezeAuthority ?? null;
+    const nowFreeze = token.chain?.freezeAuthority ?? null;
+    if (beforeFreeze !== nowFreeze) entry.freezeAuthorityChanged = true;
+    if (before.priceUsd && token.priceUsd) {
+      entry.priceChangePercent = Math.round(((token.priceUsd - before.priceUsd) / before.priceUsd) * 10000) / 100;
+    }
+    changes.push(entry);
+  }
+  const currentMints = new Set(currentTokens.map((t) => t.mint));
+  for (const mint of previous.keys()) {
+    if (!currentMints.has(mint)) changes.push({ mint, change: "no_longer_held" });
+  }
+  return { snapshotWallet: snapshot?.wallet ?? null, snapshotFinishedAt: snapshot?.finishedAt ?? null, changes };
+}

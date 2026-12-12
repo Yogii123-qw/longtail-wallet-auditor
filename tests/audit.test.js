@@ -1,0 +1,161 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { auditWallet, diffSnapshots } from "../src/audit.js";
+
+// Test fixtures only: stub clients with fixed data. Nothing here is live
+// data and nothing is presented as live data anywhere in the product.
+
+const WALLET = "11111111111111111111111111111111";
+const ev = (endpoint) => ({
+  source: "test fixture",
+  endpoint,
+  fetchedAt: "2026-12-04T00:00:00.000Z",
+  status: 200,
+  cached: false,
+  sha256: "0".repeat(64),
+});
+
+function stubSolana() {
+  return {
+    rpcHost: "fixture",
+    async getSolBalance() {
+      return { lamports: 2_000_000_000, evidence: ev("getBalance") };
+    },
+    async getTokenAccounts(address, programId) {
+      if (programId.startsWith("Tokenkeg")) {
+        return {
+          accounts: [
+            { account: "A1", mint: "MintRisky", programId, rawAmount: "100", decimals: 0, uiAmount: 100, uiAmountString: "100" },
+            { account: "A2", mint: "MintCalm", programId, rawAmount: "50", decimals: 0, uiAmount: 50, uiAmountString: "50" },
+            { account: "A3", mint: "MintZero", programId, rawAmount: "0", decimals: 0, uiAmount: 0, uiAmountString: "0" },
+          ],
+          evidence: ev("getTokenAccountsByOwner"),
+        };
+      }
+      return { accounts: [], evidence: ev("getTokenAccountsByOwner") };
+    },
+    async getMintInfos(mints) {
+      const map = new Map();
+      for (const mint of mints) {
+        map.set(mint, {
+          ownerProgram: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          mintAuthority: mint === "MintRisky" ? "Authority111" : null,
+          freezeAuthority: null,
+          supply: "1000000",
+          decimals: 0,
+          isInitialized: true,
+          extensions: [],
+        });
+      }
+      return { mints: map, evidence: [ev("getMultipleAccounts")] };
+    },
+  };
+}
+
+function stubCoinGecko(connected = true) {
+  return {
+    connected,
+    async tokenPrices(mints) {
+      const token_prices = {};
+      const h24_price_change_percentage = {};
+      const h24_volume_usd = {};
+      for (const mint of mints) {
+        token_prices[mint] = mint === "MintRisky" ? "2" : "1";
+        h24_price_change_percentage[mint] = mint === "MintRisky" ? "-40" : "1";
+        h24_volume_usd[mint] = mint === "MintRisky" ? "500" : "5000000";
+      }
+      return {
+        attributes: { token_prices, h24_price_change_percentage, h24_volume_usd, market_cap_usd: {}, total_reserve_in_usd: {} },
+        evidence: ev("/onchain/simple/networks/solana/token_price/..."),
+      };
+    },
+    async tokenInfo(mint) {
+      return {
+        attributes: {
+          name: mint === "MintRisky" ? "Risky Fixture" : "Calm Fixture",
+          symbol: mint === "MintRisky" ? "RISK" : "CALM",
+          gt_score: mint === "MintRisky" ? 20 : 90,
+          gt_score_details: { pool: mint === "MintRisky" ? 10 : 95 },
+          gt_verified: false,
+          holders: {
+            count: mint === "MintRisky" ? 50 : 50000,
+            distribution_percentage: { top_10: mint === "MintRisky" ? "75" : "12" },
+            last_updated: "2026-12-04T00:00:00Z",
+          },
+          mint_authority: mint === "MintRisky" ? "yes" : "no",
+          freeze_authority: "no",
+        },
+        evidence: ev(`/onchain/networks/solana/tokens/${mint}/info`),
+      };
+    },
+    async topHolders(mint) {
+      return {
+        attributes: {
+          last_updated_at: "2026-12-04T00:00:00Z",
+          holders: [{ rank: 1, address: "Holder111", label: null, percentage: mint === "MintRisky" ? "70" : "5" }],
+        },
+        evidence: ev(`/onchain/networks/solana/tokens/${mint}/top_holders?holders=10`),
+      };
+    },
+  };
+}
+
+test("audit ranks the risky token first and skips zero balances", async () => {
+  const result = await auditWallet(WALLET, { solana: stubSolana(), coingecko: stubCoinGecko() });
+  assert.equal(result.solBalance, 2);
+  assert.equal(result.nonzeroMintCount, 2);
+  assert.equal(result.tokens[0].mint, "MintRisky");
+  assert.ok(result.tokens[0].score > result.tokens[1].score);
+  assert.equal(result.scoredCount, 2);
+  assert.match(result.memo, /Data by Coingecko API/);
+  assert.match(result.memo, /not financial advice/);
+});
+
+test("audit without CoinGecko key fabricates nothing", async () => {
+  const result = await auditWallet(WALLET, { solana: stubSolana(), coingecko: stubCoinGecko(false) });
+  assert.equal(result.coingeckoConnected, false);
+  for (const token of result.tokens) {
+    assert.equal(token.priceUsd, null);
+    assert.equal(token.valueUsd, null);
+    assert.equal(token.score, null);
+    assert.equal(token.name, null);
+  }
+  assert.match(result.memo, /not connected/);
+});
+
+test("invalid address stops before upstream calls", async () => {
+  let called = false;
+  const solana = stubSolana();
+  solana.getSolBalance = async () => {
+    called = true;
+    return { lamports: 0, evidence: ev("getBalance") };
+  };
+  await assert.rejects(
+    () => auditWallet("0x1234", { solana, coingecko: stubCoinGecko() }),
+    (err) => err.code === "invalid_address",
+  );
+  assert.equal(called, false);
+});
+
+test("snapshot diff reports score and authority changes", () => {
+  const snapshot = {
+    wallet: WALLET,
+    finishedAt: "2026-12-03T00:00:00.000Z",
+    tokens: [
+      { mint: "MintRisky", score: 80, holderCount: 40, priceUsd: 4, chain: { mintAuthority: "Authority111", freezeAuthority: null } },
+      { mint: "MintGone", score: 10, holderCount: 5, priceUsd: 1, chain: { mintAuthority: null, freezeAuthority: null } },
+    ],
+  };
+  const current = [
+    { mint: "MintRisky", score: 70, holderCount: 50, priceUsd: 2, chain: { mintAuthority: null, freezeAuthority: null } },
+    { mint: "MintNew", score: 5, holderCount: 9, priceUsd: 1, chain: { mintAuthority: null, freezeAuthority: null } },
+  ];
+  const diff = diffSnapshots(snapshot, current);
+  const risky = diff.changes.find((c) => c.mint === "MintRisky");
+  assert.equal(risky.scoreDelta, -10);
+  assert.equal(risky.holderCountDelta, 10);
+  assert.equal(risky.mintAuthorityChanged, true);
+  assert.equal(risky.priceChangePercent, -50);
+  assert.equal(diff.changes.find((c) => c.mint === "MintNew").change, "new_token");
+  assert.equal(diff.changes.find((c) => c.mint === "MintGone").change, "no_longer_held");
+});
