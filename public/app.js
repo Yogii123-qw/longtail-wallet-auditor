@@ -143,6 +143,7 @@ function renderResult(result) {
     ["Value weighted risk", fmt(result.portfolio?.valueWeightedRisk, 1)],
     ["Value scoring 50+", fmt(result.portfolio?.highRiskValueUsd, 2)],
     ["Active mint authority", fmt(result.portfolio?.activeMintAuthorityCount, 0)],
+    ["Holder cliff aggregate", result.portfolio?.holderCliff?.aggregateMultiple == null ? "not available" : `${fmt(result.portfolio.holderCliff.aggregateMultiple, 2)}x summed reserve, ${fmt(result.portfolio.holderCliff.flaggedCount, 0)} flagged, ${fmt(result.portfolio.holderCliff.unknownCount, 0)} unknown`],
   ];
   $("summary").innerHTML = cards
     .map(([label, value]) => `<div class="summary-card"><div class="value">${esc(value)}</div><div class="label">${esc(label)}</div></div>`)

@@ -1,6 +1,7 @@
 // Wallet-level rollup and deterministic check-first queue. Derived only from
 // measured token fields; missing values stay null and are counted, never
 // estimated. The queue orders what to inspect first, it is not trade advice.
+import { cliffAggregate } from "./exit.js";
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 export function portfolioSummary(tokens = []) {
   const scored = tokens.filter((t) => t.score !== null && t.score !== undefined);
@@ -33,6 +34,7 @@ export function portfolioSummary(tokens = []) {
     valueWeightedRisk: weighted > 0 ? round(valuedScored.reduce((a, t) => a + t.valueUsd * t.score, 0) / weighted, 1) : null,
     highRiskValueUsd: valueAtRisk(50),
     severeRiskValueUsd: valueAtRisk(75),
+    holderCliff: cliffAggregate(tokens),
   };
 }
 export function priorityQueue(tokens = [], limit = 5) {

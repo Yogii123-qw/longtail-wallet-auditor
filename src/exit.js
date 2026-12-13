@@ -199,3 +199,52 @@ export function cliffMemoLines(tokens = []) {
   lines.push("");
   return lines;
 }
+
+// Wallet-level holder-cliff aggregate: one figure a judge can read for the
+// whole wallet. Sums only tokens with a measured cliff and reserve; the
+// rest are counted unknown, never folded in as zero risk. The aggregate
+// multiple is total top-10 value over total pool reserve across those
+// measured tokens, stated as a sum across pools, not a single pool.
+export function cliffAggregate(tokens = []) {
+  const rows = tokens ?? [];
+  const known = rows.filter(
+    (t) => t.holderCliff && typeof t.reserveUsd === "number" && t.reserveUsd > 0,
+  );
+  const bandCounts = { critical: 0, high: 0, watch: 0, info: 0 };
+  for (const t of known) {
+    if (t.holderCliff.band in bandCounts) bandCounts[t.holderCliff.band] += 1;
+  }
+  const totalTop10ValueUsd = known.length
+    ? Math.round(known.reduce((a, t) => a + t.holderCliff.top10ValueUsd, 0))
+    : null;
+  const totalReserveUsd = known.length
+    ? Math.round(known.reduce((a, t) => a + t.reserveUsd, 0))
+    : null;
+  const worst = known.length
+    ? [...known].sort(
+        (a, b) =>
+          b.holderCliff.reserveMultiple - a.holderCliff.reserveMultiple ||
+          String(a.mint).localeCompare(String(b.mint)),
+      )[0]
+    : null;
+  return {
+    knownCount: known.length,
+    unknownCount: rows.length - known.length,
+    flaggedCount: known.filter((t) => t.holderCliff.band !== "info").length,
+    bandCounts,
+    totalTop10ValueUsd,
+    totalReserveUsd,
+    aggregateMultiple:
+      totalTop10ValueUsd !== null && totalReserveUsd > 0
+        ? Math.round((totalTop10ValueUsd / totalReserveUsd) * 100) / 100
+        : null,
+    worst: worst
+      ? {
+          mint: worst.mint,
+          symbol: worst.symbol ?? null,
+          reserveMultiple: worst.holderCliff.reserveMultiple,
+          band: worst.holderCliff.band,
+        }
+      : null,
+  };
+}

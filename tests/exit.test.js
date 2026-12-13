@@ -145,3 +145,32 @@ test("cliff memo with no findings says so plainly", () => {
   assert.match(text, /0 flagged token\(s\), 0 unknown/);
   assert.match(text, /No holder cliff findings/);
 });
+
+import { cliffAggregate } from "../src/exit.js";
+
+test("cliff aggregate sums measured tokens and counts unknown", () => {
+  // Hand-derived: 400000 + 5000 = 405000 top-10 value over
+  // 20000 + 100000 = 120000 summed reserve gives 3.38 times.
+  const agg = cliffAggregate([
+    { mint: "M1", symbol: "AAA", reserveUsd: 20000, holderCliff: { top10ValueUsd: 400000, reserveMultiple: 20, band: "critical" } },
+    { mint: "M2", symbol: "BBB", reserveUsd: 100000, holderCliff: { top10ValueUsd: 5000, reserveMultiple: 0.05, band: "info" } },
+    { mint: "M3", symbol: "CCC", reserveUsd: null, holderCliff: null },
+  ]);
+  assert.equal(agg.knownCount, 2);
+  assert.equal(agg.unknownCount, 1);
+  assert.equal(agg.flaggedCount, 1);
+  assert.equal(agg.totalTop10ValueUsd, 405000);
+  assert.equal(agg.totalReserveUsd, 120000);
+  assert.equal(agg.aggregateMultiple, 3.38);
+  assert.equal(agg.worst.symbol, "AAA");
+  assert.equal(agg.bandCounts.critical, 1);
+});
+
+test("cliff aggregate with no measured token stays null, never zero risk", () => {
+  const agg = cliffAggregate([{ mint: "M3", reserveUsd: null, holderCliff: null }]);
+  assert.equal(agg.aggregateMultiple, null);
+  assert.equal(agg.totalTop10ValueUsd, null);
+  assert.equal(agg.unknownCount, 1);
+  assert.equal(agg.worst, null);
+  assert.equal(cliffAggregate([]).unknownCount, 0);
+});

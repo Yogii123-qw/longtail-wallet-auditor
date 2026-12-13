@@ -34,6 +34,14 @@ export function buildMemo(result) {
     lines.push("## Wallet rollup");
     lines.push("");
     lines.push(`Bands: Severe ${pf.bandCounts.Severe}, High ${pf.bandCounts.High}, Moderate ${pf.bandCounts.Moderate}, Lower ${pf.bandCounts.Lower}, not scored ${pf.bandCounts.notScored}. Active mint authority on ${pf.activeMintAuthorityCount} audited mints, active freeze authority on ${pf.activeFreezeAuthorityCount}, authority unknown on ${pf.authorityUnknownCount}. High holder concentration on ${pf.concentratedCount}.`);
+    if (pf.holderCliff) {
+      const hc = pf.holderCliff;
+      lines.push(
+        hc.aggregateMultiple === null
+          ? `Holder cliff aggregate: not available, ${hc.unknownCount} token(s) unknown (missing market cap, share, or reserve data, not guessed).`
+          : `Holder cliff aggregate: top-10 holders control $${hc.totalTop10ValueUsd} across ${hc.knownCount} measured token(s), ${hc.aggregateMultiple} times the $${hc.totalReserveUsd} summed pool reserve; ${hc.flaggedCount} flagged, ${hc.unknownCount} unknown. Worst: ${hc.worst.symbol ?? hc.worst.mint} at ${hc.worst.reserveMultiple} times reserve (${hc.worst.band}).`,
+      );
+    }
     lines.push(pf.totalValueUsd === null ? "Priced value: not available, no token carried a CoinGecko price." : `Priced value of audited tokens: ${fmt(pf.totalValueUsd, 2)} USD over ${pf.valuedCount} priced tokens (${pf.valueCoveragePercent}% of audited). Value weighted risk ${fmt(pf.valueWeightedRisk, 1)}. Value in tokens scoring 50 or more: ${fmt(pf.highRiskValueUsd, 2)} USD. Value in tokens scoring 75 or more: ${fmt(pf.severeRiskValueUsd, 2)} USD.`);
   }
   if (result.priorityQueue?.length) {
