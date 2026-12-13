@@ -71,7 +71,7 @@ to install.
 
 1. Clone the public repo and enter the project folder.
 2. Run the test suite: npm test
-   Pass: 222 tests, 222 pass, 0 fail. Run it a second time. Pass: the
+   Pass: 226 tests, 226 pass, 0 fail. Run it a second time. Pass: the
    same result, which is the determinism check.
 3. Set COINGECKO_API_KEY in your shell environment, then start the
    server: npm start
@@ -79,15 +79,18 @@ to install.
    and coingeckoConnected true, and one wallet audit completes with
    the same ranked output shape as the live demo.
 4. MCP check on the live demo, no clone needed: POST one JSON-RPC
-   message to /api/mcp with method tools/list. Pass: five tools are
-   listed, audit_wallet, explain_scoring, holder_cliff, and
-   verify_manifest, and authority_drift, and no tool asks for a key, a wallet connection,
+   message to /api/mcp with method tools/list. Pass: six tools are
+   listed, audit_wallet, explain_scoring, holder_cliff,
+   verify_manifest, authority_drift, and check_first, and no tool asks for a key, a wallet connection,
    or a signature. A tools/call for holder_cliff with top10Percent
    50, marketCapUsd 1000000, and reserveUsd 100000 returns a 5x
    multiple in the high band. A tools/call for authority_drift with
    one token row whose mint authority was null in before and active
    in after returns one critical finding and a drift index of 40,
-   computed offline with no network call. Every tool declares
+   computed offline with no network call. A tools/call for
+   check_first with one token row scoring 80 with an active mint
+   authority returns that token first at urgency 90 in the Severe
+   band, derived from the score even if the row claims a lower band. Every tool declares
    readOnlyHint true and destructiveHint false; audit_wallet alone
    declares idempotentHint false and openWorldHint true, because it
    reads live data. The same tools run over stdio from a

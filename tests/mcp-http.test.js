@@ -60,13 +60,13 @@ test("HTTP MCP initialize names the server and protocol", async () => {
   assert.equal(payload.result.protocolVersion, "2024-11-05");
 });
 
-test("HTTP MCP tools/list returns the five read-only tools with no key argument", async () => {
+test("HTTP MCP tools/list returns the six read-only tools with no key argument", async () => {
   const res = await call({ body: rpc({ id: 2, method: "tools/list" }) });
   assert.equal(res.status, 200);
   const tools = JSON.parse(res.body).result.tools;
   assert.deepEqual(
     tools.map((t) => t.name),
-    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift"],
+    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift", "check_first"],
   );
   for (const tool of tools) {
     assert.equal(tool.inputSchema.additionalProperties, false);
@@ -143,4 +143,22 @@ test("health features name mcp-http so a redeploy can be verified", async () => 
   const payload = JSON.parse(res.body);
   assert.ok(payload.features.includes("mcp-server"));
   assert.ok(payload.features.includes("mcp-http"));
+});
+
+test("HTTP MCP check_first matches the hand-derived urgency", async () => {
+  // By hand: score 80 plus 10 for active mint authority is urgency 90.
+  const res = await call({
+    body: rpc({
+      id: 7,
+      method: "tools/call",
+      params: { name: "check_first", arguments: { tokens: [
+        { mint: "MintA", symbol: "AAA", score: 80, valueUsd: 100, chain: { mintAuthority: "Auth1", freezeAuthority: null }, flags: [] },
+      ] } },
+    }),
+  });
+  assert.equal(res.status, 200);
+  const result = JSON.parse(res.body).result;
+  assert.equal(result.isError, false);
+  assert.equal(result.structuredContent.queue[0].urgency, 90);
+  assert.equal(result.structuredContent.queue[0].band, "Severe");
 });

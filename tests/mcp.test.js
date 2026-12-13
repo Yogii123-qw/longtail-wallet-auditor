@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { handleMcpLine, handleMcpMessage, MCP_TOOLS } from "../src/mcp.js";
 
 // Each test names the breakage it catches. Expectations are derived by
 // hand from the JSON-RPC and MCP shapes, not from the code under test.
 
-test("initialize names the server and protocol, tools/list exposes five read-only tools", async () => {
+test("initialize names the server and protocol, tools/list exposes six read-only tools", async () => {
   // Breakage caught: an MCP client cannot discover any tool.
   const init = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
   assert.equal(init.result.serverInfo.name, "longtail-wallet-auditor");
@@ -14,7 +15,7 @@ test("initialize names the server and protocol, tools/list exposes five read-onl
   const list = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   assert.deepEqual(
     list.result.tools.map((t) => t.name),
-    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift"],
+    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift", "check_first"],
   );
   for (const tool of MCP_TOOLS) {
     assert.equal(tool.inputSchema.additionalProperties, false);
@@ -95,7 +96,7 @@ test("stdio server answers initialize and tools/list over real pipes", async () 
   assert.equal(code, 0);
   const lines = out.trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(lines.length, 2);
-  assert.equal(lines[1].result.tools.length, 5);
+  assert.equal(lines[1].result.tools.length, 6);
 });
 
 test("every MCP tool declares honest read-only annotations", async () => {
@@ -168,4 +169,67 @@ test("authority_drift refuses oversized or malformed rows before computing", asy
     });
     assert.equal(res.result.isError, true);
   }
+});
+
+test("check_first orders by hand-derived urgency and derives spoofed labels", async () => {
+  // Breakage caught: agent triage disagreeing with the page queue, or a
+  // caller-supplied band softening a severe token. By hand: A scores 80
+  // plus 10 for active mint authority is urgency 90, band Severe from
+  // the score even though the row claims Lower. C is unscored, urgency
+  // 40, counted authority unknown. B has no reasons and stays out.
+  // Value: 100 plus 300 is 400 USD, weighted risk (8000+6000)/400=35.
+  const tokens = [
+    { mint: "MintA", symbol: "AAA", score: 80, band: "Lower", valueUsd: 100, reserveUsd: 100000, top10Percent: 70, concentration: { top10Hhi: 4000, label: "Lower" }, holderCliff: { top10ValueUsd: 500000, reserveMultiple: 5, band: "info" }, chain: { mintAuthority: "Auth1", freezeAuthority: null }, flags: ["watch\nthis"] },
+    { mint: "MintB", symbol: "BBB", score: 20, band: "Lower", valueUsd: 300, top10Percent: 5, concentration: { top10Hhi: 100 }, chain: { mintAuthority: null, freezeAuthority: null }, flags: [] },
+    { mint: "MintC", symbol: null, score: null, valueUsd: null, chain: null, flags: [] },
+  ];
+  const res = await handleMcpMessage({
+    jsonrpc: "2.0", id: 12, method: "tools/call",
+    params: { name: "check_first", arguments: { tokens } },
+  });
+  assert.equal(res.result.isError, false);
+  const out = res.result.structuredContent;
+  assert.equal(out.offline, true);
+  assert.equal(out.queue[0].mint, "MintA");
+  assert.equal(out.queue[0].urgency, 90);
+  assert.equal(out.queue[0].band, "Severe");
+  assert.ok(out.queue[0].reasons.some((r) => r.includes("mint authority")));
+  assert.ok(out.queue[0].reasons.some((r) => r === "watch this"));
+  assert.ok(!out.queue.some((r) => r.mint === "MintB"));
+  assert.equal(out.queue.find((r) => r.mint === "MintC").urgency, 40);
+  assert.equal(out.summary.totalValueUsd, 400);
+  assert.equal(out.summary.valueWeightedRisk, 35);
+  assert.equal(out.summary.highRiskValueUsd, 100);
+  assert.equal(out.summary.authorityUnknownCount, 1);
+  assert.equal(out.summary.holderCliff.flaggedCount, 1);
+  assert.equal(out.summary.holderCliff.unknownCount, 2);
+});
+
+test("check_first refuses oversized or out-of-range rows before computing", async () => {
+  // Breakage caught: unbounded arrays, or impossible measured values
+  // ranking a token the auditor never produced.
+  const many = Array.from({ length: 101 }, (_, i) => ({ mint: `M${i}`, score: 10 }));
+  for (const tokens of [
+    many,
+    [{ mint: "MintA", score: 101 }],
+    [{ mint: "MintA", score: 10, valueUsd: -1 }],
+    [{ mint: "MintA", score: 10, top10Percent: 101 }],
+    [{ mint: "MintA", score: 10, flags: [7] }],
+    [{ mint: "MintA", score: 10, concentration: { top10Hhi: 10001 } }],
+    "nope",
+  ]) {
+    const res = await handleMcpMessage({
+      jsonrpc: "2.0", id: 13, method: "tools/call",
+      params: { name: "check_first", arguments: { tokens } },
+    });
+    assert.equal(res.result.isError, true);
+  }
+});
+
+test("README names every MCP tool the server lists", () => {
+  // Breakage caught: judge-facing docs drifting behind the tool list,
+  // as when the README said four tools after the fifth shipped.
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  assert.match(readme, /Six read-only tools/);
+  for (const tool of MCP_TOOLS) assert.ok(readme.includes(tool.name), tool.name);
 });

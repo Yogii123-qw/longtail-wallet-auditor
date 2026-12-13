@@ -3,7 +3,9 @@
 // use for local servers. Read-only tools only: no wallet connection, no
 // signing, no transaction path, and no API key accepted as an argument.
 // The key stays in the server environment, exactly as in server.js.
-import { WEIGHTS } from "./scoring.js";
+import { WEIGHTS, riskBand } from "./scoring.js";
+import { portfolioSummary, priorityQueue } from "./portfolio.js";
+import { concentrationLabel } from "./concentration.js";
 import { holderCliff } from "./exit.js";
 import { verifyEvidenceManifest } from "./manifest.js";
 import { isValidSolanaAddress } from "./base58.js";
@@ -82,6 +84,20 @@ export const MCP_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "check_first",
+    annotations: OFFLINE,
+    description:
+      "Roll up token rows from one audit offline and order up to five tokens to inspect first by urgency, score plus active mint and freeze authority, with reasons stated. Bands and concentration labels are derived from the measured values, missing data is counted unknown, and the queue is an inspection order, not trade advice. No network call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tokens: { type: "array", maxItems: 100, items: { type: "object" } },
+      },
+      required: ["tokens"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function toolResult(value) {
@@ -150,6 +166,82 @@ async function callTool(name, args, audit) {
       return toolError("before and after must be arrays of at most 100 token rows, each with a mint string");
     }
     return toolResult({ drift: authorityDrift(before, after), offline: true });
+  }
+  if (name === "check_first") {
+    // Rows come from an audit the caller already ran. Every field is
+    // range-checked before computing, labels are derived from measured
+    // values so a spoofed band cannot soften the queue, and free text
+    // is stripped of control characters so a hostile symbol or flag
+    // cannot forge lines in an agent transcript.
+    const cleanText = (v, max) =>
+      typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) || null : null;
+    const numOrNull = (v, min, max) =>
+      v == null ? null : typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : undefined;
+    if (!Array.isArray(args.tokens) || args.tokens.length > 100) {
+      return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+    }
+    const clean = [];
+    for (const row of args.tokens) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+      if (typeof row.mint !== "string" || !row.mint || row.mint.length > 64) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+      const score = numOrNull(row.score, 0, 100);
+      const valueUsd = numOrNull(row.valueUsd, 0, Number.MAX_SAFE_INTEGER);
+      const reserveUsd = numOrNull(row.reserveUsd, 0, Number.MAX_SAFE_INTEGER);
+      const top10Percent = numOrNull(row.top10Percent, 0, 100);
+      if ([score, valueUsd, reserveUsd, top10Percent].includes(undefined)) {
+        return toolError("token score, valueUsd, reserveUsd, and top10Percent must be in range or null");
+      }
+      const chain = row.chain ?? null;
+      if (chain !== null && (typeof chain !== "object" || Array.isArray(chain))) return toolError("token chain must be an object or null");
+      const auth = (v) => (v == null ? null : typeof v === "string" && v.length <= 64 ? v : undefined);
+      const mintAuthority = auth(chain?.mintAuthority);
+      const freezeAuthority = auth(chain?.freezeAuthority);
+      if (mintAuthority === undefined || freezeAuthority === undefined) return toolError("token authorities must be strings or null");
+      let concentration = null;
+      if (row.concentration != null) {
+        const hhi = numOrNull(row.concentration.top10Hhi, 0, 10000);
+        if (typeof row.concentration !== "object" || Array.isArray(row.concentration) || hhi === undefined || hhi === null) {
+          return toolError("token concentration top10Hhi must be 0 to 10000");
+        }
+        concentration = { top10Hhi: hhi, label: concentrationLabel(hhi) };
+      }
+      let holderCliff = null;
+      if (row.holderCliff != null) {
+        const top10ValueUsd = numOrNull(row.holderCliff.top10ValueUsd, 0, Number.MAX_SAFE_INTEGER);
+        const reserveMultiple = numOrNull(row.holderCliff.reserveMultiple, 0, Number.MAX_SAFE_INTEGER);
+        if (typeof row.holderCliff !== "object" || Array.isArray(row.holderCliff) || !top10ValueUsd && top10ValueUsd !== 0 || reserveMultiple == null) {
+          return toolError("token holderCliff needs measured top10ValueUsd and reserveMultiple");
+        }
+        holderCliff = {
+          top10ValueUsd,
+          reserveMultiple,
+          band: reserveMultiple >= 20 ? "critical" : reserveMultiple >= 5 ? "high" : reserveMultiple >= 1 ? "watch" : "info",
+        };
+      }
+      const rawFlags = row.flags ?? [];
+      if (!Array.isArray(rawFlags) || rawFlags.length > 8 || rawFlags.some((f) => typeof f !== "string")) {
+        return toolError("token flags must be at most 8 strings");
+      }
+      clean.push({
+        mint: row.mint,
+        symbol: cleanText(row.symbol, 32),
+        score,
+        band: riskBand(score),
+        valueUsd,
+        reserveUsd,
+        top10Percent,
+        concentration,
+        holderCliff,
+        chain: chain === null ? null : { mintAuthority, freezeAuthority },
+        flags: rawFlags.map((f) => cleanText(f, 120)).filter(Boolean),
+      });
+    }
+    return toolResult({
+      summary: portfolioSummary(clean),
+      queue: priorityQueue(clean),
+      offline: true,
+      note: "Inspection order, not trade advice. Missing data is counted unknown, never estimated.",
+    });
   }
   if (name === "audit_wallet") {
     if (typeof args.address !== "string" || !isValidSolanaAddress(args.address)) {
