@@ -149,11 +149,28 @@ export async function handler(req, res) {
         sendJson(res, status, { ok: false, code: err.code ?? "bad_request", error: err.message });
         return;
       }
+      // A client shape mistake is a 400, never a 502 that leaks an
+      // internal TypeError message. A malformed snapshot must also be
+      // refused here instead of silently diffing against nothing.
+      const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+      if (!isObject(body)) {
+        sendJson(res, 400, { ok: false, code: "invalid_body", error: "Request body must be a JSON object." });
+        return;
+      }
+      const snapshot = body.snapshot ?? null;
+      const snapshotOk = snapshot === null || (isObject(snapshot) &&
+        (snapshot.tokens === undefined ||
+          (Array.isArray(snapshot.tokens) &&
+            snapshot.tokens.every((t) => isObject(t) && typeof t.mint === "string"))));
+      if (!snapshotOk) {
+        sendJson(res, 400, { ok: false, code: "invalid_snapshot", error: "Snapshot must be an object whose tokens are objects with a mint string." });
+        return;
+      }
       try {
         const result = await auditWallet(body.address, {
           solana,
           coingecko,
-          snapshot: body.snapshot ?? null,
+          snapshot,
         });
         sendJson(res, 200, { ok: true, result });
       } catch (err) {

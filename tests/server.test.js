@@ -117,6 +117,45 @@ test("oversized body is a 413 client error, not a 500", async () => {
   assert.equal(res.status, 413);
 });
 
+test("non-object JSON body is a 400 invalid_body, not a 502 leak", async () => {
+  // Damage caught: body null used to throw a TypeError that surfaced
+  // as 502 upstream_error with the internal message attached.
+  for (const [i, body] of ["null", "[]", '"x"', "123", "true"].entries()) {
+    const res = await call({
+      url: "/api/audit",
+      method: "POST",
+      body,
+      headers: { "x-forwarded-for": `198.51.100.${30 + i}` },
+    });
+    assert.equal(res.status, 400, body);
+    assert.equal(JSON.parse(res.body).code, "invalid_body", body);
+    assert.doesNotMatch(res.body, /Cannot read properties/, body);
+  }
+});
+
+test("malformed snapshot is a 400 invalid_snapshot, not a silent empty diff", async () => {
+  // Damage caught: a string snapshot used to be accepted and diffed
+  // against no tokens, so the drift panel read as measured change.
+  const badSnapshots = ["x", [], { tokens: "x" }, { tokens: [null] }, { tokens: [{ score: 1 }] }];
+  for (const [i, snapshot] of badSnapshots.entries()) {
+    const res = await call({
+      url: "/api/audit",
+      method: "POST",
+      body: JSON.stringify({ address: "not-a-wallet", snapshot }),
+      headers: { "x-forwarded-for": `198.51.100.${40 + i}` },
+    });
+    assert.equal(res.status, 400, JSON.stringify(snapshot));
+    assert.equal(JSON.parse(res.body).code, "invalid_snapshot", JSON.stringify(snapshot));
+  }
+  const okShape = await call({
+    url: "/api/audit",
+    method: "POST",
+    body: JSON.stringify({ address: "not-a-wallet", snapshot: { tokens: [{ mint: "abc" }] } }),
+    headers: { "x-forwarded-for": "198.51.100.50" },
+  });
+  assert.equal(JSON.parse(okShape.body).code, "invalid_address");
+});
+
 test("rate limit keys on the forwarded visitor, not the shared proxy socket", async () => {
   const sharedSocket = "10.0.0.9";
   let last = null;
