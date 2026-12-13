@@ -125,3 +125,23 @@ test("holder cliff refuses missing or out-of-range data", () => {
   assert.equal(holderCliff({ top10Percent: 10, marketCapUsd: 1, reserveUsd: 0 }), null);
   assert.equal(holderCliff(), null);
 });
+
+import { cliffMemoLines } from "../src/exit.js";
+
+test("cliff memo flags non-info tokens sorted by reserve multiple", () => {
+  const lines = cliffMemoLines([
+    { mint: "M1", symbol: "AAA", reserveUsd: 20000, holderCliff: { top10ValueUsd: 400000, reserveMultiple: 20, band: "critical" } },
+    { mint: "M2", symbol: "BBB", reserveUsd: 100000, holderCliff: { top10ValueUsd: 5000, reserveMultiple: 0.05, band: "info" } },
+    { mint: "M3", symbol: "CCC", reserveUsd: null, holderCliff: null },
+  ]);
+  const text = lines.join("\n");
+  assert.match(text, /1 flagged token\(s\), 1 unknown/);
+  assert.match(text, /\[critical\] AAA: top-10 holders control \$400000, 20 times the \$20000 pool reserve/);
+  assert.doesNotMatch(text, /BBB/);
+});
+
+test("cliff memo with no findings says so plainly", () => {
+  const text = cliffMemoLines([]).join("\n");
+  assert.match(text, /0 flagged token\(s\), 0 unknown/);
+  assert.match(text, /No holder cliff findings/);
+});

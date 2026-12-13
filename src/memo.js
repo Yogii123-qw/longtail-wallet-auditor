@@ -1,5 +1,5 @@
 import { driftMemoLines } from "./drift.js";
-import { exitMemoLines } from "./exit.js";
+import { exitMemoLines, cliffMemoLines } from "./exit.js";
 import { groundedMemoLines } from "./grounded.js";
 import { driverMemoLine } from "./drivers.js";
 
@@ -46,6 +46,7 @@ export function buildMemo(result) {
   }
   if (result.drift) lines.push("", ...driftMemoLines(result.drift));
   if (result.exit) lines.push("", ...exitMemoLines(result.exit));
+  if (result.tokens?.length) lines.push("", ...cliffMemoLines(result.tokens));
   if (result.grounded) lines.push("", ...groundedMemoLines(result.grounded));
   lines.push("");
   lines.push("## Tokens by risk score");

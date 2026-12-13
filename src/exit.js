@@ -166,3 +166,36 @@ export function exitMemoLines(report) {
   lines.push("");
   return lines;
 }
+
+// Memo section for the holder cliff, flagged tokens only. Tokens without
+// a cliff figure are counted unknown, never silently dropped, so a
+// missing CoinGecko read cannot read as a clean holder base.
+export function cliffMemoLines(tokens = []) {
+  const rows = tokens ?? [];
+  const unknownCount = rows.filter((t) => !t.holderCliff).length;
+  const flagged = rows
+    .filter((t) => t.holderCliff && t.holderCliff.band !== "info")
+    .sort((a, b) => b.holderCliff.reserveMultiple - a.holderCliff.reserveMultiple);
+  const lines = [
+    "## Holder cliff",
+    "",
+    "Top-10 holder value (market cap times top-10 share) next to the pool " +
+      "reserve that would have to absorb a coordinated exit. " +
+      `${flagged.length} flagged token(s), ${unknownCount} unknown ` +
+      "(missing market cap, share, or reserve data, not guessed).",
+    "",
+  ];
+  if (!flagged.length) {
+    lines.push("No holder cliff findings.", "");
+    return lines;
+  }
+  for (const t of flagged) {
+    lines.push(
+      `- [${t.holderCliff.band}] ${t.symbol ?? t.mint}: top-10 holders control ` +
+        `$${t.holderCliff.top10ValueUsd}, ${t.holderCliff.reserveMultiple} times ` +
+        `the $${Math.round(t.reserveUsd)} pool reserve.`,
+    );
+  }
+  lines.push("");
+  return lines;
+}
