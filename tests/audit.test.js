@@ -107,7 +107,7 @@ test("audit ranks the risky token first and skips zero balances", async () => {
   assert.equal(result.tokens[0].mint, "MintRisky");
   assert.ok(result.tokens[0].score > result.tokens[1].score);
   assert.equal(result.scoredCount, 2);
-  assert.match(result.memo, /Data by Coingecko API/);
+  assert.match(result.memo, /Data by CoinGecko API/);
   assert.match(result.memo, /not financial advice/);
 });
 

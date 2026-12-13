@@ -19,7 +19,7 @@ export function buildMemo(result) {
   lines.push(`Audit finished (UTC): ${result.finishedAt}`);
   lines.push(
     result.coingeckoConnected
-      ? "CoinGecko data: connected. Data by Coingecko API."
+      ? "CoinGecko data: connected. Data by CoinGecko API."
       : "CoinGecko data: not connected on this server. Market figures are absent, not estimated.",
   );
   lines.push(`SOL balance: ${fmt(result.solBalance, 9)} SOL`);

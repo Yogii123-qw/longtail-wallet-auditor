@@ -62,4 +62,4 @@ Screen: attribution line and limits text.
 Say: "This is a triage heuristic, not financial advice. Holder data is
 beta, and the agent never signs or moves funds. LongTail Wallet
 Auditor: know which tokens in your wallet deserve a second look, with
-the evidence attached. Data powered by Coingecko."
+the evidence attached. Data powered by CoinGecko."

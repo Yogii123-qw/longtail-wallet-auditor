@@ -48,9 +48,9 @@ Importing a previous snapshot also produces deterministic change alerts, not jus
 
 Above the token cards, the audit rolls the wallet up: band counts, active mint and freeze authority counts, priced value with its coverage percentage, value weighted risk, and the USD value sitting in tokens scoring 50 or more and 75 or more. Tokens without a CoinGecko price are excluded from value totals and counted in the coverage figure, never estimated. The check first queue then orders up to five tokens by measured urgency, score plus active authority, each with its reasons stated. It is an inspection order, not trade advice. The same rollup and queue appear in the downloadable memo.
 
-## How Coingecko API is used
+## How CoinGecko API is used
 
-On-chain data powered by [GeckoTerminal](https://www.geckoterminal.com) via the [Coingecko](https://www.coingecko.com/en/api) API. Data powered by Coingecko. Three onchain endpoints drive the product:
+On-chain data powered by [GeckoTerminal](https://www.geckoterminal.com) via the [CoinGecko](https://www.coingecko.com/en/api) API. Data powered by CoinGecko. Three onchain endpoints drive the product:
 
 - `GET /onchain/simple/networks/solana/token_price/{addresses}` with market cap, 24 hour volume, 24 hour price change, and total reserve flags. This prices every holding in one call, decides which 25 tokens get a full audit, and feeds the market component of the score.
 - `GET /onchain/networks/solana/tokens/{mint}/info` for the GT score and its pool detail, holder count and distribution, metadata, and the CoinGecko view of mint and freeze authority.

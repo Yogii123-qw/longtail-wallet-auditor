@@ -35,7 +35,7 @@ async function loadHealth() {
     if (data.coingeckoConnected) {
       banner.innerHTML =
         '<span class="ok">CoinGecko connected.</span> <strong>Live market, holder, and pool data</strong> ' +
-        "will be fetched server-side for each audit. Data powered by Coingecko.";
+        "will be fetched server-side for each audit. Data powered by CoinGecko.";
     } else {
       banner.innerHTML =
         '<span class="warn">CoinGecko not connected.</span> No API key is configured on this server, ' +
