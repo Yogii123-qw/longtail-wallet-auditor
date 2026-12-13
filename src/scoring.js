@@ -2,6 +2,9 @@
 // and documented in the README. A component with missing input data is null,
 // never zero, and the final score is normalized over the weights that were
 // actually available. Fewer than three available components means no score.
+// Out-of-range upstream values are treated the same as missing data. A
+// negative concentration or a pool score above 100 is not evidence of safety,
+// so it lowers coverage instead of earning the safest component value.
 
 export const WEIGHTS = {
   concentration: 25,
@@ -20,7 +23,8 @@ const num = (x) => {
 
 export function concentrationPoints(top10Percent) {
   const pct = num(top10Percent);
-  if (pct === null) return null;
+  // Small tolerance for upstream rounding of a share that sums to 100.
+  if (pct === null || pct < 0 || pct > 100.5) return null;
   // 10 percent or less in the top 10 holders scores 0, 80 percent or more
   // scores the full weight.
   return WEIGHTS.concentration * clamp01((pct - 10) / 70);
@@ -30,12 +34,15 @@ export function liquidityPoints(poolScore, gtScore) {
   const pool = num(poolScore);
   const gt = num(gtScore);
   const quality = pool !== null ? pool : gt;
-  if (quality === null) return null;
+  if (quality === null || quality < 0 || quality > 100) return null;
   return WEIGHTS.liquidityQuality * clamp01(1 - quality / 100);
 }
 
 export function authorityPoints(mintAuthorityActive, freezeAuthorityActive) {
-  if (mintAuthorityActive === null && freezeAuthorityActive === null) return null;
+  const valid = (v) => v === null || v === undefined || typeof v === "boolean";
+  if (!valid(mintAuthorityActive) || !valid(freezeAuthorityActive)) return null;
+  if (!mintAuthorityActive && !freezeAuthorityActive &&
+      mintAuthorityActive !== false && freezeAuthorityActive !== false) return null;
   let points = 0;
   if (mintAuthorityActive) points += WEIGHTS.authority / 2;
   if (freezeAuthorityActive) points += WEIGHTS.authority / 2;
@@ -44,15 +51,19 @@ export function authorityPoints(mintAuthorityActive, freezeAuthorityActive) {
 
 export function holderCountPoints(count) {
   const n = num(count);
-  if (n === null) return null;
+  if (n === null || n < 0) return null;
   // Log scale: 10,000 holders or more scores 0, 10 or fewer scores full.
   const ratio = (4 - Math.log10(Math.max(1, n))) / 3;
   return WEIGHTS.holderCount * clamp01(ratio);
 }
 
 export function marketPoints(change24hPercent, volume24hUsd) {
-  const change = num(change24hPercent);
-  const volume = num(volume24hUsd);
+  const rawChange = num(change24hPercent);
+  const rawVolume = num(volume24hUsd);
+  // A token price cannot fall more than 100 percent, and volume cannot be
+  // negative. Either value marks that half of the component as missing.
+  const change = rawChange !== null && rawChange >= -100 ? rawChange : null;
+  const volume = rawVolume !== null && rawVolume >= 0 ? rawVolume : null;
   if (change === null && volume === null) return null;
   const half = WEIGHTS.market / 2;
   let points = 0;

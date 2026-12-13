@@ -36,6 +36,8 @@ export const FEATURES = [
   "copy-receipt",
   "print-report",
   "share-card",
+  "fail-closed-scoring",
+  "keyboard-access",
 ];
 
 const auditHits = new Map();

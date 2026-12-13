@@ -71,6 +71,7 @@ $("themeToggle").addEventListener("click", () => {
   const next = root.dataset.theme === "dark" ? "light" : "dark";
   root.dataset.theme = next;
   $("themeToggle").textContent = next === "dark" ? "Light theme" : "Dark theme";
+  $("themeToggle").setAttribute("aria-pressed", String(next === "light"));
 });
 
 $("snapshotFile").addEventListener("change", async (event) => {
@@ -291,12 +292,13 @@ $("auditForm").addEventListener("submit", async (event) => {
   const address = $("address").value.trim();
   const errorBox = $("formError");
   errorBox.hidden = true;
+  $("address").setAttribute("aria-invalid", "false");
   $("progress").hidden = false;
   $("runButton").disabled = true;
   const started = Date.now();
   const timer = setInterval(() => {
     const seconds = Math.round((Date.now() - started) / 1000);
-    $("progressText").textContent = `Audit running for ${seconds}s. Reading Solana RPC and CoinGecko.`;
+    $("progressElapsed").textContent = `${seconds}s elapsed.`;
   }, 1000);
   try {
     const res = await fetch("/api/audit", {
@@ -313,6 +315,7 @@ $("auditForm").addEventListener("submit", async (event) => {
   } catch (err) {
     errorBox.textContent = `${err.message} Check the address, then run the audit again.`;
     errorBox.hidden = false;
+    $("address").setAttribute("aria-invalid", "true");
   } finally {
     clearInterval(timer);
     $("progress").hidden = true;

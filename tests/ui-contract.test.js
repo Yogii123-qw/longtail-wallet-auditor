@@ -60,3 +60,24 @@ test("copy audit receipt button copies the server receipt plus audit link", () =
   assert.match(app, /Audit link: \$\{auditLink\(lastResult\.wallet\)\}/);
   assert.match(app, /const \{ memo, csv, receipt, \.\.\.snapshotData \} = lastResult/);
 });
+
+test("file imports stay keyboard reachable with a visible focus ring", () => {
+  // Damage caught: a hidden file input can never receive keyboard focus,
+  // so snapshot import and manifest verify would be mouse-only.
+  assert.doesNotMatch(html, /type="file"[^>]*\bhidden\b/);
+  assert.match(html, /id="snapshotFile" class="visually-hidden" type="file"/);
+  assert.match(html, /id="manifestFile" class="visually-hidden" type="file"/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.file-button:focus-within/);
+  assert.match(css, /\.skip-link:focus-visible/);
+});
+
+test("form error, theme state, and progress are announced without flooding", () => {
+  assert.match(html, /class="skip-link" href="#auditHeading"/);
+  assert.match(html, /aria-describedby="addressHint formError" aria-invalid="false"/);
+  assert.match(html, /id="themeToggle"[^>]*aria-pressed="false"/);
+  assert.match(app, /themeToggle.*setAttribute\("aria-pressed"/);
+  assert.match(app, /address.*setAttribute\("aria-invalid", "true"\)/);
+  assert.match(html, /id="progressText" role="status"/);
+  assert.match(html, /id="progressElapsed" aria-hidden="true"/);
+});
