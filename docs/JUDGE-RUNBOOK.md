@@ -39,8 +39,12 @@ Public repo: https://github.com/Yogii123-qw/longtail-wallet-auditor
    groundedness panels are present, and a previous snapshot can be
    imported for diffing.
 
-If an audit times out, retry once with a wallet that holds fewer
-tokens and note the wallet size and the exact message shown. Do not
+If an audit times out, the page says so by name and produces no
+result. Retry once with a wallet that holds fewer tokens and note
+the wallet size and the exact message shown. The same naming applies
+to rate limits and upstream failures: only an invalid address is
+reported as an address problem. Pass: a failure message never blames
+a valid address and never replaces a previous result. Do not
 connect a wallet and do not sign anything at any step.
 
 ## Step 2: Run it locally from the README

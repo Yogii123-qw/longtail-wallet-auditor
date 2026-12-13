@@ -38,6 +38,7 @@ export const FEATURES = [
   "share-card",
   "fail-closed-scoring",
   "keyboard-access",
+  "honest-audit-errors",
 ];
 
 const auditHits = new Map();
@@ -134,7 +135,7 @@ export async function handler(req, res) {
 
     if (url.pathname === "/api/audit" && req.method === "POST") {
       if (rateLimited(clientKey(req))) {
-        sendJson(res, 429, { ok: false, error: "Too many audits from this address. Try again later." });
+        sendJson(res, 429, { ok: false, code: "rate_limited", error: "Too many audits from this address. Try again later." });
         return;
       }
       let body;
@@ -142,7 +143,7 @@ export async function handler(req, res) {
         body = await readJsonBody(req);
       } catch (err) {
         const status = err.code === "body_too_large" ? 413 : 400;
-        sendJson(res, status, { ok: false, error: err.message });
+        sendJson(res, status, { ok: false, code: err.code ?? "bad_request", error: err.message });
         return;
       }
       try {
@@ -154,7 +155,7 @@ export async function handler(req, res) {
         sendJson(res, 200, { ok: true, result });
       } catch (err) {
         const status = err.code === "invalid_address" ? 400 : 502;
-        sendJson(res, status, { ok: false, error: err.message });
+        sendJson(res, status, { ok: false, code: err.code ?? "upstream_error", error: err.message });
       }
       return;
     }

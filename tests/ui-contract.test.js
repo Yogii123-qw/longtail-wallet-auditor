@@ -77,7 +77,14 @@ test("form error, theme state, and progress are announced without flooding", () 
   assert.match(html, /aria-describedby="addressHint formError" aria-invalid="false"/);
   assert.match(html, /id="themeToggle"[^>]*aria-pressed="false"/);
   assert.match(app, /themeToggle.*setAttribute\("aria-pressed"/);
-  assert.match(app, /address.*setAttribute\("aria-invalid", "true"\)/);
+  // Damage caught: marking the address invalid for a rate limit or a
+  // hosting timeout blames a valid address. Only the classifier may
+  // decide, and only an invalid address sets aria-invalid true.
+  assert.match(app, /setAttribute\("aria-invalid", String\(failure\.addressInvalid\)\)/);
+  assert.match(html, /src="\/errors\.js"[\s\S]*src="\/app\.js"/);
+  assert.match(app, /AuditErrors\.classifyAuditFailure/);
+  assert.match(app, /AbortSignal\.timeout\(110000\)/);
+  assert.doesNotMatch(app, /Check the address, then run the audit again/);
   assert.match(html, /id="progressText" role="status"/);
   assert.match(html, /id="progressElapsed" aria-hidden="true"/);
 });

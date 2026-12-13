@@ -301,21 +301,48 @@ $("auditForm").addEventListener("submit", async (event) => {
     $("progressElapsed").textContent = `${seconds}s elapsed.`;
   }, 1000);
   try {
-    const res = await fetch("/api/audit", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ address, snapshot }),
-    });
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error || "Audit failed");
+    let res;
+    try {
+      res = await fetch("/api/audit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ address, snapshot }),
+        // The server allows a 120 second request. Give up just before
+        // that so the judge gets a named timeout, not a hung spinner.
+        signal: AbortSignal.timeout(110000),
+      });
+    } catch (err) {
+      throw Object.assign(new Error("audit request failed"), {
+        auditFailure: window.AuditErrors.classifyAuditFailure({
+          name: err.name,
+          networkError: err.name === "TypeError",
+        }),
+      });
+    }
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch { data = null; }
+    if (!data || !data.ok) {
+      throw Object.assign(new Error("audit failed"), {
+        auditFailure: window.AuditErrors.classifyAuditFailure({
+          status: res.status,
+          code: data?.code,
+          serverError: data?.error,
+          nonJsonResponse: data === null,
+        }),
+      });
+    }
     renderResult(data.result);
     window.history.replaceState(null, "", auditLink(address));
     $("resultsHeading").focus({ preventScroll: true });
     $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
-    errorBox.textContent = `${err.message} Check the address, then run the audit again.`;
+    const failure = err.auditFailure ?? window.AuditErrors.classifyAuditFailure({});
+    errorBox.textContent = lastResult
+      ? `${failure.message} The previous result below is unchanged.`
+      : failure.message;
     errorBox.hidden = false;
-    $("address").setAttribute("aria-invalid", "true");
+    $("address").setAttribute("aria-invalid", String(failure.addressInvalid));
   } finally {
     clearInterval(timer);
     $("progress").hidden = true;
