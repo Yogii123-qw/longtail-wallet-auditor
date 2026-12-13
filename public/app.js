@@ -339,7 +339,7 @@ $("downloadCsv").addEventListener("click", () => {
 
 $("exportSnapshot").addEventListener("click", () => {
   if (lastResult) {
-    const { memo, csv, ...snapshotData } = lastResult;
+    const { memo, csv, receipt, ...snapshotData } = lastResult;
     download("wallet-audit-snapshot.json", JSON.stringify(snapshotData, null, 2), "application/json");
   }
 });
@@ -361,6 +361,18 @@ function auditLink(wallet) {
   url.searchParams.set("wallet", wallet);
   return url.toString();
 }
+
+$("copyReceipt").addEventListener("click", async () => {
+  if (!lastResult?.receipt) return;
+  const text = `${lastResult.receipt}\nAudit link: ${auditLink(lastResult.wallet)}`;
+  try {
+    await navigator.clipboard.writeText(text);
+    $("copyReceipt").textContent = "Receipt copied";
+  } catch {
+    window.prompt("Copy this audit receipt", text);
+  }
+  setTimeout(() => { $("copyReceipt").textContent = "Copy audit receipt"; }, 2500);
+});
 
 $("copyAuditLink").addEventListener("click", async () => {
   if (!lastResult) return;

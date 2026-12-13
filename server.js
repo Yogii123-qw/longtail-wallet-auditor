@@ -32,6 +32,7 @@ export const FEATURES = [
   "csv-export",
   "snapshot-diff",
   "drift-exit-grounded",
+  "copy-receipt",
 ];
 
 const auditHits = new Map();

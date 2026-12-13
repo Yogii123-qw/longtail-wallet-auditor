@@ -3,6 +3,7 @@ import { SPL_TOKEN_PROGRAM, TOKEN_2022_PROGRAM } from "./solana.js";
 import { scoreToken } from "./scoring.js";
 import { buildMemo } from "./memo.js";
 import { buildCsv } from "./csv.js";
+import { buildReceipt } from "./receipt.js";
 import { buildEvidenceManifest } from "./manifest.js";
 import { concentrationProfile } from "./concentration.js";
 import { changeAlerts, sortAlerts } from "./alerts.js";
@@ -282,6 +283,7 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
   });
   result.memo = buildMemo(result);
   result.csv = buildCsv(result);
+  result.receipt = buildReceipt(result);
   return result;
 }
 

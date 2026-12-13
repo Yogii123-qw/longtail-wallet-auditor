@@ -53,3 +53,10 @@ test("why-this-score driver breakdown is rendered with text, not color alone", (
   assert.match(app, /driver-bar" role="img" aria-label=/);
   assert.match(app, /Missing, not guessed:/);
 });
+
+test("copy audit receipt button copies the server receipt plus audit link", () => {
+  assert.match(html, /id="copyReceipt"/);
+  assert.match(app, /lastResult\.receipt/);
+  assert.match(app, /Audit link: \$\{auditLink\(lastResult\.wallet\)\}/);
+  assert.match(app, /const \{ memo, csv, receipt, \.\.\.snapshotData \} = lastResult/);
+});
