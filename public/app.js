@@ -125,7 +125,8 @@ function renderResult(result) {
   lastResult = result;
   $("results").hidden = false;
   $("resultMeta").textContent =
-    `Wallet ${result.wallet}. Audit finished ${result.finishedAt} UTC. ` +
+    `Wallet ${result.wallet}. Audit finished ${result.finishedAt} UTC, ` +
+    `${window.ResultFreshness.describeResultAge(result.finishedAt, Date.now()).label}. ` +
     (result.coingeckoConnected
       ? "CoinGecko data connected."
       : "CoinGecko not connected, market figures absent.") +
@@ -339,7 +340,7 @@ $("auditForm").addEventListener("submit", async (event) => {
   } catch (err) {
     const failure = err.auditFailure ?? window.AuditErrors.classifyAuditFailure({});
     errorBox.textContent = lastResult
-      ? `${failure.message} The previous result below is unchanged.`
+      ? `${failure.message} ${window.ResultFreshness.describePreviousResult(lastResult, address, Date.now())}`
       : failure.message;
     errorBox.hidden = false;
     $("address").setAttribute("aria-invalid", String(failure.addressInvalid));

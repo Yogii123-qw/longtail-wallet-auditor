@@ -44,7 +44,11 @@ result. Retry once with a wallet that holds fewer tokens and note
 the wallet size and the exact message shown. The same naming applies
 to rate limits and upstream failures: only an invalid address is
 reported as an address problem. Pass: a failure message never blames
-a valid address and never replaces a previous result. Do not
+a valid address and never replaces a previous result. When a previous
+result stays on screen after a failure, the message names its wallet,
+finish time, and age, and labels it stale past 15 minutes. Pass: the
+kept table cannot be mistaken for a result for the address just
+submitted. Do not
 connect a wallet and do not sign anything at any step.
 
 ## Step 2: Run it locally from the README
@@ -54,7 +58,7 @@ to install.
 
 1. Clone the public repo and enter the project folder.
 2. Run the test suite: npm test
-   Pass: 166 tests, 166 pass, 0 fail. Run it a second time. Pass: the
+   Pass: 182 tests, 182 pass, 0 fail. Run it a second time. Pass: the
    same result, which is the determinism check.
 3. Set COINGECKO_API_KEY in your shell environment, then start the
    server: npm start

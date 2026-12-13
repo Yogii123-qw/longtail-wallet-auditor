@@ -39,6 +39,7 @@ export const FEATURES = [
   "fail-closed-scoring",
   "keyboard-access",
   "honest-audit-errors",
+  "result-freshness",
 ];
 
 const auditHits = new Map();
