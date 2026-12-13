@@ -1,5 +1,5 @@
 import { isValidSolanaAddress } from "./base58.js";
-import { SPL_TOKEN_PROGRAM, TOKEN_2022_PROGRAM } from "./solana.js";
+import { SPL_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, validLamports } from "./solana.js";
 import { scoreToken } from "./scoring.js";
 import { buildMemo } from "./memo.js";
 import { buildCsv } from "./csv.js";
@@ -355,8 +355,8 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
     startedAt,
     finishedAt: now().toISOString(),
     coingeckoConnected: coingecko.connected,
-    solLamports: balance.lamports,
-    solBalance: balance.lamports !== null ? balance.lamports / 1e9 : null,
+    solLamports: validLamports(balance.lamports),
+    solBalance: validLamports(balance.lamports) !== null ? validLamports(balance.lamports) / 1e9 : null,
     tokenAccountCount: spl.accounts.length + token2022.accounts.length,
     nonzeroMintCount: holdings.length,
     auditedCount: tokens.length,

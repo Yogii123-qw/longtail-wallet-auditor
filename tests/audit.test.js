@@ -303,3 +303,20 @@ test("corrupt holder timestamps read as unknown, valid fallback normalizes to UT
   assert.ok(calm.errors.some((e) => /timestamp.*invalid/.test(e)));
   assert.ok(!JSON.stringify(result.tokens).includes("not-a-date"));
 });
+
+test("corrupt lamports read as unknown, valid boundary stays exact", async () => {
+  // Hand values: 1_500_000_000 lamports is exactly 1.5 SOL; -1, 1.5,
+  // "2000000000", and 2**53 (unsafe integer) are corrupt and unknown.
+  for (const bad of [-1, 1.5, "2000000000", 2 ** 53]) {
+    const solana = stubSolana();
+    solana.getSolBalance = async () => ({ lamports: bad, evidence: ev("getBalance") });
+    const result = await auditWallet(WALLET, { solana, coingecko: stubCoinGecko() });
+    assert.equal(result.solLamports, null);
+    assert.equal(result.solBalance, null);
+  }
+  const solana = stubSolana();
+  solana.getSolBalance = async () => ({ lamports: 1_500_000_000, evidence: ev("getBalance") });
+  const ok = await auditWallet(WALLET, { solana, coingecko: stubCoinGecko() });
+  assert.equal(ok.solLamports, 1_500_000_000);
+  assert.equal(ok.solBalance, 1.5);
+});

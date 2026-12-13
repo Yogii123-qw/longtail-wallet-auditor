@@ -55,6 +55,7 @@ export const FEATURES = [
   "range-validation",
   "holder-row-validation",
   "holders-timestamp-validation",
+  "lamports-validation",
 ];
 
 const auditHits = new Map();

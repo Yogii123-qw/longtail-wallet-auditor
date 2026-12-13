@@ -4,6 +4,13 @@ export const SPL_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 export const DEFAULT_RPC_URL = "https://api.mainnet-beta.solana.com";
 
+// Lamports are the atomic SOL unit: a non-negative safe integer only.
+// A negative, fractional, string, or unsafe-integer value from RPC is
+// corrupt data and reads as unknown (null), never as a negative balance.
+export function validLamports(x) {
+  return typeof x === "number" && Number.isSafeInteger(x) && x >= 0 ? x : null;
+}
+
 export class RpcError extends Error {
   constructor(message, status) {
     super(message);
@@ -72,7 +79,7 @@ export function createSolanaClient({
 
     async getSolBalance(address) {
       const { result, evidence } = await call("getBalance", [address]);
-      return { lamports: result?.value ?? null, evidence };
+      return { lamports: validLamports(result?.value), evidence };
     },
 
     // Token accounts for one program, parsed by the RPC node itself so both
