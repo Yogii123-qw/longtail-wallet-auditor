@@ -322,6 +322,19 @@ select {
   overflow-wrap: anywhere;
 }
 
+.drivers { margin-top: 16px; }
+.drivers h4 { margin: 0 0 4px; font-size: 15px; }
+.driver-top { margin: 0 0 8px; color: var(--muted); }
+.driver-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.driver-row { display: grid; grid-template-columns: minmax(140px, 220px) 1fr minmax(150px, auto); gap: 12px; align-items: center; }
+.driver-label { color: var(--muted); font-size: 14px; }
+.driver-bar { display: block; height: 10px; background: var(--elevated); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.driver-fill { display: block; height: 100%; background: var(--warning); }
+.driver-value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; }
+@media (max-width: 640px) {
+  .driver-row { grid-template-columns: 1fr; gap: 2px; }
+}
+
 .flags { margin: 16px 0 0; padding-left: 20px; color: var(--warning); }
 .errors { margin: 16px 0 0; padding-left: 20px; color: var(--danger); }
 

@@ -1,6 +1,7 @@
 import { driftMemoLines } from "./drift.js";
 import { exitMemoLines } from "./exit.js";
 import { groundedMemoLines } from "./grounded.js";
+import { driverMemoLine } from "./drivers.js";
 
 // Deterministic markdown memo. Every figure comes from the audit result,
 // which carries endpoint, timestamp, and hash evidence per source response.
@@ -61,6 +62,14 @@ export function buildMemo(result) {
           `${token.score === null ? "not scored" : fmt(token.score, 1)} | ${token.band} | ${token.coveragePercent}% |`,
       );
     }
+  }
+  if (result.tokens.length > 0) {
+    lines.push("");
+    lines.push("## Why each score");
+    lines.push("");
+    lines.push("Each token score is explained by its five fixed components, ranked by earned points with the share of earned points. Missing components are named and were not guessed. The ranking explains the score and does not change it.");
+    lines.push("");
+    for (const token of result.tokens) lines.push(driverMemoLine(token));
   }
   const profiled = result.tokens.filter((t) => t.concentration);
   if (profiled.length > 0) {

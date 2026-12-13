@@ -88,13 +88,15 @@ Then open `http://localhost:3000`. The server reads configuration from environme
 - `SOLANA_RPC_URL`: optional, defaults to the public Solana mainnet endpoint.
 - `PORT`: optional, defaults to 3000.
 
+Judges can verify the live demo, the local run, and the three minute demo script step by step in [docs/JUDGE-RUNBOOK.md](docs/JUDGE-RUNBOOK.md), with a pass or fail check per step.
+
 Run the test suite with:
 
 ```sh
 npm test
 ```
 
-The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, and the verify command exit codes. The suite is 126 tests. Test fixtures are labeled as fixtures and are never shown as live data.
+The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, the why-this-score driver ranking, and the verify command exit codes. The suite is 133 tests. Test fixtures are labeled as fixtures and are never shown as live data.
 
 ## Project layout
 
@@ -114,13 +116,18 @@ src/portfolio.js     Wallet rollup, value at risk, check first queue
 src/drift.js         Authority and concentration drift against a snapshot
 src/exit.js          Exit-liquidity stress against pool reserve and volume
 src/grounded.js      Groundedness verifier over hashed evidence records
+src/drivers.js       Why-this-score driver ranking over the five components
 scripts/verify-manifest.js  Offline manifest check, npm run verify
 src/base58.js        Base58 decode and Solana address validation
 src/cache.js         TTL cache
 public/              Browser interface, no build step (filter.js holds the tested token filter and sort)
 tests/               Node test runner suites
-docs/                Architecture notes and demo script
+docs/                Architecture notes, demo script, and judge runbook
 ```
+
+## Why each score
+
+A score without its reasons asks for trust. Every token card therefore shows a Why this score breakdown: the five fixed components ranked by earned points, each with its points against its fixed weight, its share of the earned points, and a bar scaled to its own weight, plus the top driver named in plain text. Missing components are listed as missing and were not guessed, and a token where no component earned points says so instead of showing shares. The same ranking appears in the downloadable memo. The breakdown is computed by a pure deterministic function over the existing components, with ties broken by larger weight then fixed order, and it explains the score without changing the fixed weights.
 
 ## Authority and concentration drift
 

@@ -45,3 +45,11 @@ test("token sort control is wired and relabels the list heading", () => {
   assert.match(app, /TokenFilter\.sortTokens/);
   assert.match(app, /tokenSort.*addEventListener\("change", renderTokens\)/);
 });
+
+test("why-this-score driver breakdown is rendered with text, not color alone", () => {
+  assert.match(app, /Why this score/);
+  assert.match(app, /renderDrivers\(token\)/);
+  assert.match(app, /Top driver:/);
+  assert.match(app, /driver-bar" role="img" aria-label=/);
+  assert.match(app, /Missing, not guessed:/);
+});

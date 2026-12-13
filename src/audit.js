@@ -10,6 +10,7 @@ import { portfolioSummary, priorityQueue } from "./portfolio.js";
 import { authorityDrift } from "./drift.js";
 import { exitStress } from "./exit.js";
 import { groundedness } from "./grounded.js";
+import { scoreDrivers } from "./drivers.js";
 
 export const MAX_AUDIT_TOKENS = 25;
 
@@ -235,6 +236,7 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       band: scored.band,
       scoreReason: scored.reason,
       components: scored.components,
+      drivers: scoreDrivers(scored.components),
       coveragePercent: scored.coveragePercent,
       evidence,
     };

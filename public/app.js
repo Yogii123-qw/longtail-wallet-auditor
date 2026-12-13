@@ -27,6 +27,25 @@ function bandClass(band) {
   return "band-none";
 }
 
+function renderDrivers(token) {
+  const info = token.drivers;
+  if (!info || !Array.isArray(info.drivers) || info.drivers.length === 0) return "";
+  const rows = info.drivers.map((d) => {
+    const share = d.sharePercent === null ? "no earned points" : `${fmt(d.sharePercent, 1)}% of earned points`;
+    return `<li class="driver-row">
+      <span class="driver-label">${esc(d.label)}</span>
+      <span class="driver-bar" role="img" aria-label="${esc(d.label)}: ${esc(fmt(d.points, 1))} of ${esc(d.weight)} points, ${esc(share)}"><span class="driver-fill" style="width:${esc(Math.min(100, Math.max(0, d.intensityPercent)))}%"></span></span>
+      <span class="driver-value">${esc(fmt(d.points, 1))} / ${esc(d.weight)} pts, ${esc(share)}</span>
+    </li>`;
+  }).join("");
+  const missing = info.missing && info.missing.length
+    ? `<p class="hint">Missing, not guessed: ${esc(info.missing.map((m) => m.label).join(", "))}.</p>` : "";
+  const top = info.topDriver
+    ? `<p class="driver-top">Top driver: <strong>${esc(info.topDriver.label)}</strong> (${esc(fmt(info.topDriver.sharePercent, 1))}% of earned points).</p>`
+    : `<p class="driver-top">No component earned points above zero.</p>`;
+  return `<div class="drivers"><h4>Why this score</h4>${top}<ul class="driver-list">${rows}</ul>${missing}</div>`;
+}
+
 async function loadHealth() {
   const banner = $("cgBanner");
   try {
@@ -223,6 +242,7 @@ function renderTokens() {
         ${metric("Top-10 HHI (partial)", token.concentration ? `${token.concentration.top10Hhi} ${token.concentration.label}` : "not available")}
         ${metric("Authority on chain", authority)}
       </div>
+      ${renderDrivers(token)}
       ${flags}
       ${errors}
       <details>
