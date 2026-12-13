@@ -48,6 +48,7 @@ export const FEATURES = [
   "asset-validators",
   "mcp-server",
   "mcp-http",
+  "mcp-exit-stress",
 ];
 
 const auditHits = new Map();

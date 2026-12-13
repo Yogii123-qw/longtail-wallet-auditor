@@ -60,13 +60,13 @@ test("HTTP MCP initialize names the server and protocol", async () => {
   assert.equal(payload.result.protocolVersion, "2024-11-05");
 });
 
-test("HTTP MCP tools/list returns the six read-only tools with no key argument", async () => {
+test("HTTP MCP tools/list returns the seven read-only tools with no key argument", async () => {
   const res = await call({ body: rpc({ id: 2, method: "tools/list" }) });
   assert.equal(res.status, 200);
   const tools = JSON.parse(res.body).result.tools;
   assert.deepEqual(
     tools.map((t) => t.name),
-    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift", "check_first"],
+    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift", "check_first", "exit_stress"],
   );
   for (const tool of tools) {
     assert.equal(tool.inputSchema.additionalProperties, false);

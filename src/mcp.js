@@ -6,7 +6,7 @@
 import { WEIGHTS, riskBand } from "./scoring.js";
 import { portfolioSummary, priorityQueue } from "./portfolio.js";
 import { concentrationLabel } from "./concentration.js";
-import { holderCliff } from "./exit.js";
+import { holderCliff, exitStress } from "./exit.js";
 import { verifyEvidenceManifest } from "./manifest.js";
 import { isValidSolanaAddress } from "./base58.js";
 import { authorityDrift } from "./drift.js";
@@ -98,6 +98,20 @@ export const MCP_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "exit_stress",
+    annotations: OFFLINE,
+    description:
+      "Stress exit liquidity offline from token rows of one audit: position value in USD against pool reserve in USD, days to exit at 10 percent of 24 hour volume, and trapped value share. Missing value or reserve data is counted unknown, never guessed; a position with no recorded volume is flagged noVolume instead of a fake day count. Duplicate mints and negative or control-character rows are refused. Inspection aid, not trade advice. No network call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tokens: { type: "array", maxItems: 100, items: { type: "object" } },
+      },
+      required: ["tokens"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function toolResult(value) {
@@ -142,7 +156,7 @@ async function callTool(name, args, audit) {
       const seen = new Set();
       for (const row of rows) {
         if (!row || typeof row !== "object" || Array.isArray(row)) return null;
-        if (typeof row.mint !== "string" || !row.mint || row.mint.length > 64) return null;
+        if (typeof row.mint !== "string" || !row.mint || row.mint.length > 64 || /[\u0000-\u001f\u007f]/.test(row.mint)) return null;
         // One audit row per mint: a duplicate would double count drift
         // findings and the drift index, and merging conflicting rows
         // would be a guess, so the input is refused instead.
@@ -206,7 +220,7 @@ async function callTool(name, args, audit) {
     const seen = new Set();
     for (const row of args.tokens) {
       if (!row || typeof row !== "object" || Array.isArray(row)) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
-      if (typeof row.mint !== "string" || !row.mint || row.mint.length > 64) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+      if (typeof row.mint !== "string" || !row.mint || row.mint.length > 64 || /[\u0000-\u001f\u007f]/.test(row.mint)) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
       // One audit row per mint: a duplicate would double count the
       // rollup value and queue the same token twice, and merging
       // conflicting rows would be a guess, so refuse the input.
@@ -221,7 +235,7 @@ async function callTool(name, args, audit) {
       }
       const chain = row.chain ?? null;
       if (chain !== null && (typeof chain !== "object" || Array.isArray(chain))) return toolError("token chain must be an object or null");
-      const auth = (v) => (v == null ? null : typeof v === "string" && v.length <= 64 ? v : undefined);
+      const auth = (v) => (v == null ? null : typeof v === "string" && v.length <= 64 && !/[\u0000-\u001f\u007f]/.test(v) ? v : undefined);
       const mintAuthority = auth(chain?.mintAuthority);
       const freezeAuthority = auth(chain?.freezeAuthority);
       if (mintAuthority === undefined || freezeAuthority === undefined) return toolError("token authorities must be strings or null");
@@ -269,6 +283,56 @@ async function callTool(name, args, audit) {
       queue: priorityQueue(clean),
       offline: true,
       note: "Inspection order, not trade advice. Missing data is counted unknown, never estimated.",
+    });
+  }
+  if (name === "exit_stress") {
+    // Same row discipline as the other offline tools: one row per
+    // mint, control characters refused in identifiers and cleaned in
+    // the symbol, measured USD fields range-checked before computing.
+    // Missing value or reserve stays unknown in the engine; a
+    // negative figure is impossible input and is refused, because
+    // folding it in would understate trapped value.
+    if (!Array.isArray(args.tokens) || args.tokens.length > 100) {
+      return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+    }
+    const clean = [];
+    const seen = new Set();
+    for (const row of args.tokens) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+      if (typeof row.mint !== "string" || !row.mint || row.mint.length > 64 || /[\u0000-\u001f\u007f]/.test(row.mint)) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+      if (seen.has(row.mint)) return toolError("tokens must contain one row per mint, duplicate mint refused");
+      seen.add(row.mint);
+      const numOrNull = (v) =>
+        v == null ? null : typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER ? v : undefined;
+      const valueUsd = numOrNull(row.valueUsd);
+      const reserveUsd = numOrNull(row.reserveUsd);
+      const volume24hUsd = numOrNull(row.volume24hUsd);
+      if ([valueUsd, reserveUsd, volume24hUsd].includes(undefined)) {
+        return toolError("token valueUsd, reserveUsd, and volume24hUsd must be non-negative USD figures or null");
+      }
+      clean.push({
+        mint: row.mint,
+        symbol: typeof row.symbol === "string" ? row.symbol.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 32) || null : null,
+        valueUsd,
+        reserveUsd,
+        volume24hUsd,
+      });
+    }
+    const report = exitStress(clean);
+    // JSON has no Infinity: JSON.stringify would turn a no-volume
+    // position into daysToExit null, indistinguishable from missing
+    // volume data. Map it to an explicit flag instead.
+    report.findings = report.findings.map((f) => ({
+      ...f,
+      daysToExit: f.daysToExit === Infinity ? null : f.daysToExit,
+      noVolume: f.daysToExit === Infinity,
+    }));
+    return toolResult({
+      exitStress: report,
+      offline: true,
+      unit: "USD",
+      participationRate: 0.1,
+      note: "Position size against pool reserve and days to exit at 10 percent of daily volume. Missing data is counted unknown, never estimated. Not trade advice.",
     });
   }
   if (name === "audit_wallet") {

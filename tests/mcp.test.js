@@ -7,7 +7,7 @@ import { handleMcpLine, handleMcpMessage, MCP_TOOLS } from "../src/mcp.js";
 // Each test names the breakage it catches. Expectations are derived by
 // hand from the JSON-RPC and MCP shapes, not from the code under test.
 
-test("initialize names the server and protocol, tools/list exposes six read-only tools", async () => {
+test("initialize names the server and protocol, tools/list exposes seven read-only tools", async () => {
   // Breakage caught: an MCP client cannot discover any tool.
   const init = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
   assert.equal(init.result.serverInfo.name, "longtail-wallet-auditor");
@@ -15,7 +15,7 @@ test("initialize names the server and protocol, tools/list exposes six read-only
   const list = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   assert.deepEqual(
     list.result.tools.map((t) => t.name),
-    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift", "check_first"],
+    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift", "check_first", "exit_stress"],
   );
   for (const tool of MCP_TOOLS) {
     assert.equal(tool.inputSchema.additionalProperties, false);
@@ -96,7 +96,7 @@ test("stdio server answers initialize and tools/list over real pipes", async () 
   assert.equal(code, 0);
   const lines = out.trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(lines.length, 2);
-  assert.equal(lines[1].result.tools.length, 6);
+  assert.equal(lines[1].result.tools.length, 7);
 });
 
 test("every MCP tool declares honest read-only annotations", async () => {
@@ -230,7 +230,7 @@ test("README names every MCP tool the server lists", () => {
   // Breakage caught: judge-facing docs drifting behind the tool list,
   // as when the README said four tools after the fifth shipped.
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-  assert.match(readme, /Six read-only tools/);
+  assert.match(readme, /Seven read-only tools/);
   for (const tool of MCP_TOOLS) assert.ok(readme.includes(tool.name), tool.name);
 });
 
@@ -333,4 +333,96 @@ test("authority_drift cannot be used to forge transcript lines", async () => {
     });
     assert.equal(res.result.isError, true);
   }
+});
+
+test("exit_stress tool maps hand-derived trapped and orderly positions", async () => {
+  // Breakage caught: exit engine unreachable for agents, or a
+  // no-volume position serialized as daysToExit null with no flag,
+  // which reads as missing data instead of no exit market. By hand:
+  // 50000 of a 100000 reserve is ratio 0.5, critical, volume 0 means
+  // no visible exit. 1000 of 1000000 is ratio 0.001, info, and
+  // 1000 / (0.1 * 100000) = 0.1 days. Trapped share is
+  // 50000 / 51000 = 98.0 percent of priced value.
+  const res = await handleMcpMessage({
+    jsonrpc: "2.0", id: 20, method: "tools/call",
+    params: { name: "exit_stress", arguments: { tokens: [
+      { mint: "MintTrap", symbol: "TRAP", valueUsd: 50000, reserveUsd: 100000, volume24hUsd: 0 },
+      { mint: "MintCalm", symbol: "CALM", valueUsd: 1000, reserveUsd: 1000000, volume24hUsd: 100000 },
+    ] } },
+  });
+  assert.equal(res.result.isError, false);
+  const r = res.result.structuredContent.exitStress;
+  assert.equal(r.checkedCount, 2);
+  assert.equal(r.unknownCount, 0);
+  assert.deepEqual(r.counts, { critical: 1, high: 0, watch: 0, info: 1 });
+  assert.equal(r.trappedValueUsd, 50000);
+  assert.equal(r.pricedValueUsd, 51000);
+  assert.equal(r.trappedSharePercent, 98);
+  const trap = r.findings.find((f) => f.mint === "MintTrap");
+  assert.equal(trap.severity, "critical");
+  assert.equal(trap.exitRatio, 0.5);
+  assert.equal(trap.daysToExit, null);
+  assert.equal(trap.noVolume, true);
+  const calm = r.findings.find((f) => f.mint === "MintCalm");
+  assert.equal(calm.severity, "info");
+  assert.equal(calm.exitRatio, 0.001);
+  assert.equal(calm.daysToExit, 0.1);
+  assert.equal(calm.noVolume, false);
+  assert.ok(!res.result.content[0].text.includes("Infinity"));
+});
+
+test("exit_stress counts missing reserve unknown and refuses impossible rows", async () => {
+  // Breakage caught: missing reserve folded in as an easy exit, or a
+  // negative figure understating trapped value, or a duplicate mint
+  // double counting the position.
+  const unknown = await handleMcpMessage({
+    jsonrpc: "2.0", id: 21, method: "tools/call",
+    params: { name: "exit_stress", arguments: { tokens: [
+      { mint: "MintA", valueUsd: 5000, reserveUsd: null, volume24hUsd: null },
+    ] } },
+  });
+  assert.equal(unknown.result.isError, false);
+  assert.equal(unknown.result.structuredContent.exitStress.unknownCount, 1);
+  assert.equal(unknown.result.structuredContent.exitStress.unknownValueUsd, 5000);
+  assert.equal(unknown.result.structuredContent.exitStress.checkedCount, 0);
+  for (const tokens of [
+    [{ mint: "MintA", valueUsd: -1, reserveUsd: 100, volume24hUsd: 10 }],
+    [{ mint: "MintA", valueUsd: 10, reserveUsd: -100, volume24hUsd: 10 }],
+    [{ mint: "MintA", valueUsd: 10, reserveUsd: 100, volume24hUsd: -10 }],
+    [{ mint: "MintA\nforged", valueUsd: 10, reserveUsd: 100, volume24hUsd: 10 }],
+    [
+      { mint: "MintA", valueUsd: 10, reserveUsd: 100, volume24hUsd: 10 },
+      { mint: "MintA", valueUsd: 20, reserveUsd: 100, volume24hUsd: 10 },
+    ],
+  ]) {
+    const res = await handleMcpMessage({
+      jsonrpc: "2.0", id: 22, method: "tools/call",
+      params: { name: "exit_stress", arguments: { tokens } },
+    });
+    assert.equal(res.result.isError, true);
+  }
+});
+
+test("offline row tools refuse control characters in mint and authority", async () => {
+  // Breakage caught: a newline in a mint or authority forging lines
+  // in an agent transcript through check_first or authority_drift,
+  // the parity gap authority_drift symbol cleaning left open.
+  const cf = await handleMcpMessage({
+    jsonrpc: "2.0", id: 23, method: "tools/call",
+    params: { name: "check_first", arguments: { tokens: [
+      { mint: "MintA", score: 80, chain: { mintAuthority: "Auth\nforged", freezeAuthority: null } },
+    ] } },
+  });
+  assert.equal(cf.result.isError, true);
+  const cfMint = await handleMcpMessage({
+    jsonrpc: "2.0", id: 24, method: "tools/call",
+    params: { name: "check_first", arguments: { tokens: [{ mint: "MintA\nforged", score: 80 }] } },
+  });
+  assert.equal(cfMint.result.isError, true);
+  const row = { mint: "MintA\nforged", chain: { mintAuthority: null, freezeAuthority: null, extensions: [] } };
+  const drift = await handleMcpMessage({
+    jsonrpc: "2.0", id: 25, method: "tools/call",
+    params: { name: "authority_drift", arguments: { before: [row], after: [row] } },
+  });
+  assert.equal(drift.result.isError, true);
 });
