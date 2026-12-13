@@ -6,7 +6,7 @@ Built during the CoinGecko Long Tail Hackathon, AI Agents track, starting 4 Dece
 
 Who it is for: a Solana holder with many long tail tokens who needs to know, before signing anything, which holdings carry a live mint or freeze authority, concentrated holders, or thin pool quality. One paste, one ranked answer, with the evidence attached to every figure.
 
-Judge path, about one minute: open the live demo, paste a public wallet address, run the audit, open the highest risk token, expand its evidence section, then download the memo or the ranked CSV. No login, no wallet connection, and no signature are requested at any step. To run it yourself instead, follow "Run it locally" below. The test suite runs with `npm test` and needs no key.
+Judge path, about one minute: open the live demo, paste a public wallet address, run the audit, open the highest risk token, expand its evidence section, then download the memo or the ranked CSV, copy the audit receipt, or print the report to paper or PDF with evidence sections opened. No login, no wallet connection, and no signature are requested at any step. To run it yourself instead, follow "Run it locally" below. The test suite runs with `npm test` and needs no key.
 
 ## What it does
 
@@ -96,7 +96,7 @@ Run the test suite with:
 npm test
 ```
 
-The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, the why-this-score driver ranking, and the verify command exit codes. The suite is 152 tests, including parity between the in-page verifier and the server verifier on the same manifest, the copyable audit receipt with hostile-symbol line-forgery guard, and HTTP boundary behavior: forwarded-visitor rate limiting, HEAD responses, sibling-prefix path traversal refusal, and client body errors as 400 and 413 instead of 500. Test fixtures are labeled as fixtures and are never shown as live data.
+The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, the why-this-score driver ranking, and the verify command exit codes. The suite is 156 tests, including the 1200x630 share card and web manifest contract, the print report that opens evidence details for paper and restores them after, parity between the in-page verifier and the server verifier on the same manifest, the copyable audit receipt with hostile-symbol line-forgery guard, and HTTP boundary behavior: forwarded-visitor rate limiting, HEAD responses, sibling-prefix path traversal refusal, and client body errors as 400 and 413 instead of 500. Test fixtures are labeled as fixtures and are never shown as live data.
 
 ## Project layout
 

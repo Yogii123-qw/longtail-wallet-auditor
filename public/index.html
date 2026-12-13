@@ -11,7 +11,13 @@
 <meta property="og:title" content="LongTail Wallet Auditor">
 <meta property="og:description" content="Read-only Solana wallet health audit with CoinGecko onchain data and on-chain authority checks.">
 <meta property="og:url" content="https://longtail-wallet-auditor.vercel.app/">
-<meta property="og:image" content="https://longtail-wallet-auditor.vercel.app/logo.png">
+<meta property="og:image" content="https://longtail-wallet-auditor.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="LongTail Wallet Auditor, read-only Solana risk audit with CoinGecko onchain data and Solana RPC">
+<meta name="twitter:image" content="https://longtail-wallet-auditor.vercel.app/og.png">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="/site.webmanifest">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/styles.css">
 </head>
@@ -39,7 +45,7 @@
     <p>Authority state is read from the Solana mint account itself, and any disagreement with CoinGecko is flagged on the token card instead of resolved silently. The score weights are fixed in the code, missing data lowers the coverage figure instead of being guessed, and a token with too little data is reported as not scored. Every figure traces to an evidence record with endpoint, UTC fetch time, and SHA-256 of the upstream response, and the whole set folds into one Merkle root in the downloadable evidence manifest, so the trail can be verified offline with no API key. Each card also shows the shape of holder concentration, largest holder, top 3 share, and a partial top-10 HHI, and importing a previous snapshot flags measured changes with fixed alert rules. The wallet rollup totals priced value, value weighted risk, and value sitting in high scoring tokens, and the check first queue orders inspection by measured urgency.</p>
   </section>
 
-  <section class="panel" aria-labelledby="auditHeading">
+  <section class="panel no-print" aria-labelledby="auditHeading">
     <h2 id="auditHeading">Run an audit</h2>
     <form id="auditForm">
       <label for="address">Solana wallet address</label>
@@ -67,6 +73,7 @@
       <h2 id="resultsHeading" tabindex="-1">Audit result</h2>
       <div class="results-actions">
         <button id="copyReceipt" class="ghost-button" type="button">Copy audit receipt</button>
+        <button id="printReport" class="ghost-button" type="button">Print report</button>
         <button id="copyAuditLink" class="ghost-button" type="button">Copy audit link</button>
         <button id="downloadMemo" class="ghost-button" type="button">Download memo</button>
         <button id="downloadCsv" class="ghost-button" type="button">Download CSV</button>
@@ -116,7 +123,7 @@
     <div id="tokenList" class="token-list"></div>
   </section>
 
-  <section class="panel" aria-labelledby="verifyHeading">
+  <section class="panel no-print" aria-labelledby="verifyHeading">
     <h2 id="verifyHeading">Verify an evidence manifest in this page</h2>
     <p>Download the evidence manifest from an audit, then import it here or on any later visit. The page recomputes every leaf, the Merkle root, and the manifest hash locally with WebCrypto. The file is not uploaded, no API key is needed, and no wallet is connected. A clean result proves the evidence set was not changed after the audit. It does not prove the upstream data was correct, and it is not a signature.</p>
     <div class="snapshot-row">

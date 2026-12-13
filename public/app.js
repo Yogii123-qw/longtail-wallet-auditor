@@ -329,6 +329,20 @@ function download(filename, text, type) {
   URL.revokeObjectURL(link.href);
 }
 
+$("printReport").addEventListener("click", () => window.print());
+// Print and Save as PDF must show evidence, not collapsed details.
+// Open every details element for the print render, then restore the
+// exact open state the reader had on screen.
+let printClosedDetails = [];
+window.addEventListener("beforeprint", () => {
+  printClosedDetails = [...document.querySelectorAll("details:not([open])")];
+  for (const el of printClosedDetails) el.open = true;
+});
+window.addEventListener("afterprint", () => {
+  for (const el of printClosedDetails) el.open = false;
+  printClosedDetails = [];
+});
+
 $("downloadMemo").addEventListener("click", () => {
   if (lastResult) download("wallet-audit-memo.md", lastResult.memo, "text/markdown");
 });

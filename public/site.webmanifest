@@ -1,0 +1,13 @@
+{
+  "name": "LongTail Wallet Auditor",
+  "short_name": "LongTail",
+  "description": "Read-only Solana wallet health audit with CoinGecko onchain data and on-chain authority checks.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

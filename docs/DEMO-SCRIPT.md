@@ -52,7 +52,7 @@ an evidence manifest panel on the same page, show the intact verdict,
 then import the earlier snapshot and show the alerts.
 Say: "The whole evidence trail folds into one Merkle root. Anyone can
 verify the downloaded manifest right here in the page, no upload and
-no API key, and the verdict names any mismatch. One click copies a short audit receipt, bands, verdicts, check-first queue, and the evidence Merkle root, ready to paste into notes. The audit also exports a memo, a ranked CSV for spreadsheet triage, and a JSON snapshot. Run
+no API key, and the verdict names any mismatch. One click copies a short audit receipt, bands, verdicts, check-first queue, and the evidence Merkle root, ready to paste into notes. Print report opens the evidence sections and prints a clean paper or PDF record without the input panels. The audit also exports a memo, a ranked CSV for spreadsheet triage, and a JSON snapshot. Run
 it again later with the snapshot imported, and fixed rules flag what
 changed: authority switched on, score worsened, holders left,
 concentration rose. Nothing is stored on the server."

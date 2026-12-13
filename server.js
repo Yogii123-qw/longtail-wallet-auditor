@@ -23,6 +23,7 @@ const MIME = {
   ".js": "text/javascript; charset=utf-8",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json",
 };
 
 export const FEATURES = [
@@ -33,6 +34,8 @@ export const FEATURES = [
   "snapshot-diff",
   "drift-exit-grounded",
   "copy-receipt",
+  "print-report",
+  "share-card",
 ];
 
 const auditHits = new Map();
@@ -179,7 +182,7 @@ export async function handler(req, res) {
       res.writeHead(200, {
         "content-type": MIME[extname(filePath)] ?? "application/octet-stream",
         "content-length": content.length,
-        "cache-control": relative === "logo.png" ? "public, max-age=3600" : "no-cache",
+        "cache-control": relative === "logo.png" || relative === "og.png" ? "public, max-age=3600" : "no-cache",
       });
       res.end(headOnly ? undefined : content);
     } catch {
