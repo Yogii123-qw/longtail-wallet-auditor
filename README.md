@@ -70,6 +70,16 @@ Solana RPC is the source of truth for what the wallet holds and what the mint al
 
 All calls are read-only. The default endpoint is the public Solana mainnet RPC, replaceable through `SOLANA_RPC_URL`. If the RPC fails, the audit stops with a clear error. If only the mint check fails, the authority column is marked unavailable and that score component is dropped instead of guessed.
 
+## MCP server for AI agents
+
+The same auditor is exposed to MCP clients over stdio, with no added dependencies:
+
+```sh
+npm run mcp
+```
+
+Four read-only tools are listed by `tools/list`: `audit_wallet` for a public Solana address, `explain_scoring` for the fixed weights and honesty rules, `holder_cliff` for top ten holder value against pool reserve from measured inputs, and `verify_manifest` for offline evidence manifest checks. The CoinGecko key is read from the server environment only. It is never accepted as a tool argument, and no tool can connect a wallet, sign, or move funds. Invalid addresses are refused before any network call, and upstream failures return as named tool errors instead of ending the server.
+
 ## Run it locally
 
 Requirements: Node.js 18 or newer. There are no dependencies to install.
@@ -96,7 +106,7 @@ Run the test suite with:
 npm test
 ```
 
-The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, the why-this-score driver ranking, and the verify command exit codes. The suite is 204 tests, including a seeded adversarial scoring sweep over 200 hostile inputs with hand-derived expectations, keyboard access contracts for the file imports, the 1200x630 share card and web manifest contract, the print report that opens evidence details for paper and restores them after, parity between the in-page verifier and the server verifier on the same manifest, the copyable audit receipt with hostile-symbol line-forgery guard, the brand logo in the page header, every judge-facing static asset serving with its content type, and HTTP boundary behavior: forwarded-visitor rate limiting with a Retry-After header naming seconds left in the window, honest cache policy for unhashed assets, HEAD responses, sibling-prefix path traversal refusal, and client body errors as 400 and 413 instead of 500, wrong methods as 405 with an Allow header instead of a static 404, and a non-JSON audit body refused as 415 before parsing, an unknown API route as a JSON 404 with a not_found code for any method, and static assets carrying a strong ETag so revalidation answers 304 without a body. Test fixtures are labeled as fixtures and are never shown as live data.
+The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, the why-this-score driver ranking, and the verify command exit codes. The suite is 209 tests, including a seeded adversarial scoring sweep over 200 hostile inputs with hand-derived expectations, keyboard access contracts for the file imports, the 1200x630 share card and web manifest contract, the print report that opens evidence details for paper and restores them after, parity between the in-page verifier and the server verifier on the same manifest, the copyable audit receipt with hostile-symbol line-forgery guard, the brand logo in the page header, every judge-facing static asset serving with its content type, and HTTP boundary behavior: forwarded-visitor rate limiting with a Retry-After header naming seconds left in the window, honest cache policy for unhashed assets, HEAD responses, sibling-prefix path traversal refusal, and client body errors as 400 and 413 instead of 500, wrong methods as 405 with an Allow header instead of a static 404, and a non-JSON audit body refused as 415 before parsing, an unknown API route as a JSON 404 with a not_found code for any method, static assets carrying a strong ETag so revalidation answers 304 without a body, and the MCP stdio server: initialize, tools/list with four read-only tools, hand-derived holder cliff values, address validation before any audit call, JSON-RPC error codes, and a real pipe round trip. Test fixtures are labeled as fixtures and are never shown as live data.
 
 ## Project layout
 
@@ -118,6 +128,8 @@ src/exit.js          Exit-liquidity stress against pool reserve and volume
 src/grounded.js      Groundedness verifier over hashed evidence records
 src/drivers.js       Why-this-score driver ranking over the five components
 scripts/verify-manifest.js  Offline manifest check, npm run verify
+mcp-server.js        MCP stdio server entry point, npm run mcp
+src/mcp.js           MCP JSON-RPC core, four read-only tools
 src/base58.js        Base58 decode and Solana address validation
 src/cache.js         TTL cache
 public/              Browser interface, no build step (filter.js holds the tested token filter and sort, verify.js the tested in-page manifest verifier)

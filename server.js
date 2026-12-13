@@ -45,6 +45,7 @@ export const FEATURES = [
   "build-stamp",
   "api-error-shape",
   "asset-validators",
+  "mcp-server",
 ];
 
 const auditHits = new Map();
