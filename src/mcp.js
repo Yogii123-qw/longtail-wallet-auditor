@@ -73,7 +73,7 @@ export const MCP_TOOLS = [
     name: "authority_drift",
     annotations: OFFLINE,
     description:
-      "Compare token rows from two audits of the same wallet, offline. Flags mint or freeze authority added, changed, or revoked, new Token-2022 control extensions, and top-10 concentration surges. Missing chain data counts as unknown, never as clean. No network call.",
+      "Compare token rows from two audits of the same wallet, offline. Flags mint or freeze authority added, changed, or revoked, new Token-2022 control extensions, and top-10 concentration surges. Missing chain data counts as unknown, never as clean. Duplicate mints on either side are refused, never double counted. No network call.",
     inputSchema: {
       type: "object",
       properties: {
@@ -88,7 +88,7 @@ export const MCP_TOOLS = [
     name: "check_first",
     annotations: OFFLINE,
     description:
-      "Roll up token rows from one audit offline and order up to five tokens to inspect first by urgency, score plus active mint and freeze authority, with reasons stated. Bands and concentration labels are derived from the measured values, missing data is counted unknown, and the queue is an inspection order, not trade advice. No network call.",
+      "Roll up token rows from one audit offline and order up to five tokens to inspect first by urgency, score plus active mint and freeze authority, with reasons stated. Bands and concentration labels are derived from the measured values, missing data is counted unknown, duplicate mints are refused rather than double counted, and the queue is an inspection order, not trade advice. No network call.",
     inputSchema: {
       type: "object",
       properties: {
@@ -139,9 +139,15 @@ async function callTool(name, args, audit) {
     const clean = (rows) => {
       if (!Array.isArray(rows) || rows.length > 100) return null;
       const out = [];
+      const seen = new Set();
       for (const row of rows) {
         if (!row || typeof row !== "object" || Array.isArray(row)) return null;
         if (typeof row.mint !== "string" || !row.mint || row.mint.length > 64) return null;
+        // One audit row per mint: a duplicate would double count drift
+        // findings and the drift index, and merging conflicting rows
+        // would be a guess, so the input is refused instead.
+        if (seen.has(row.mint)) return null;
+        seen.add(row.mint);
         const chain = row.chain ?? null;
         if (chain !== null && (typeof chain !== "object" || Array.isArray(chain))) return null;
         const ext = chain?.extensions ?? [];
@@ -181,9 +187,15 @@ async function callTool(name, args, audit) {
       return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
     }
     const clean = [];
+    const seen = new Set();
     for (const row of args.tokens) {
       if (!row || typeof row !== "object" || Array.isArray(row)) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
       if (typeof row.mint !== "string" || !row.mint || row.mint.length > 64) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+      // One audit row per mint: a duplicate would double count the
+      // rollup value and queue the same token twice, and merging
+      // conflicting rows would be a guess, so refuse the input.
+      if (seen.has(row.mint)) return toolError("tokens must contain one row per mint, duplicate mint refused");
+      seen.add(row.mint);
       const score = numOrNull(row.score, 0, 100);
       const valueUsd = numOrNull(row.valueUsd, 0, Number.MAX_SAFE_INTEGER);
       const reserveUsd = numOrNull(row.reserveUsd, 0, Number.MAX_SAFE_INTEGER);

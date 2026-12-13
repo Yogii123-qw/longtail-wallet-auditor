@@ -233,3 +233,36 @@ test("README names every MCP tool the server lists", () => {
   assert.match(readme, /Six read-only tools/);
   for (const tool of MCP_TOOLS) assert.ok(readme.includes(tool.name), tool.name);
 });
+
+test("check_first refuses a duplicate mint instead of double counting", async () => {
+  // Breakage caught: the same audit row sent twice inflating the
+  // rollup. By hand, two MintA rows at 100 USD would read 200 USD
+  // and queue MintA twice; the honest answer is a refusal, because
+  // merging conflicting rows would be a guess.
+  const row = { mint: "MintA", score: 80, valueUsd: 100, chain: { mintAuthority: "Auth1", freezeAuthority: null }, flags: [] };
+  const res = await handleMcpMessage({
+    jsonrpc: "2.0", id: 14, method: "tools/call",
+    params: { name: "check_first", arguments: { tokens: [row, { ...row }] } },
+  });
+  assert.equal(res.result.isError, true);
+  assert.match(res.result.content[0].text, /duplicate mint/);
+});
+
+test("authority_drift refuses duplicate mints on either side", async () => {
+  // Breakage caught: a duplicated after row doubling one critical
+  // finding into drift index 80 instead of the hand-derived 40.
+  const row = (mintAuthority) => ({
+    mint: "MintA",
+    chain: { mintAuthority, freezeAuthority: null, extensions: [] },
+  });
+  for (const args of [
+    { before: [row(null)], after: [row("Auth1"), row("Auth1")] },
+    { before: [row(null), row(null)], after: [row("Auth1")] },
+  ]) {
+    const res = await handleMcpMessage({
+      jsonrpc: "2.0", id: 15, method: "tools/call",
+      params: { name: "authority_drift", arguments: args },
+    });
+    assert.equal(res.result.isError, true);
+  }
+});
