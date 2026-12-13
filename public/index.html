@@ -62,10 +62,11 @@
     </div>
   </section>
 
-  <section id="results" hidden aria-labelledby="resultsHeading">
+  <section id="results" hidden aria-labelledby="resultsHeading" aria-live="polite">
     <div class="results-head">
-      <h2 id="resultsHeading">Audit result</h2>
+      <h2 id="resultsHeading" tabindex="-1">Audit result</h2>
       <div class="results-actions">
+        <button id="copyAuditLink" class="ghost-button" type="button">Copy audit link</button>
         <button id="downloadMemo" class="ghost-button" type="button">Download memo</button>
         <button id="exportSnapshot" class="ghost-button" type="button">Export snapshot</button>
         <button id="downloadManifest" class="ghost-button" type="button">Evidence manifest</button>

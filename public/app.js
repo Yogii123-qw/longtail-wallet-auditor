@@ -226,6 +226,8 @@ $("auditForm").addEventListener("submit", async (event) => {
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || "Audit failed");
     renderResult(data.result);
+    window.history.replaceState(null, "", auditLink(address));
+    $("resultsHeading").focus({ preventScroll: true });
     $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
     errorBox.textContent = `${err.message} Check the address, then run the audit again.`;
@@ -266,5 +268,31 @@ $("downloadManifest").addEventListener("click", () => {
     );
   }
 });
+
+function auditLink(wallet) {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.hash = "";
+  url.searchParams.set("wallet", wallet);
+  return url.toString();
+}
+
+$("copyAuditLink").addEventListener("click", async () => {
+  if (!lastResult) return;
+  const link = auditLink(lastResult.wallet);
+  try {
+    await navigator.clipboard.writeText(link);
+    $("copyAuditLink").textContent = "Audit link copied";
+  } catch {
+    window.prompt("Copy this audit link", link);
+  }
+  setTimeout(() => { $("copyAuditLink").textContent = "Copy audit link"; }, 2500);
+});
+
+const walletParam = new URLSearchParams(window.location.search).get("wallet");
+if (walletParam) {
+  $("address").value = walletParam.trim();
+  $("snapshotStatus").textContent = "Wallet loaded from the audit link. Press Audit wallet to run it.";
+}
 
 loadHealth();

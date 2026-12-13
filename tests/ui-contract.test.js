@@ -1,0 +1,24 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+
+test("audit link deep link prefills the wallet without auto-running", () => {
+  assert.ok(app.includes('new URLSearchParams(window.location.search).get("wallet")'));
+  assert.match(app, /\$\("address"\)\.value = walletParam\.trim\(\)/);
+  assert.doesNotMatch(app, /walletParam[\s\S]{0,200}requestSubmit/);
+});
+
+test("copy audit link button and shareable URL update exist", () => {
+  assert.match(html, /id="copyAuditLink"/);
+  assert.match(app, /searchParams\.set\("wallet", wallet\)/);
+  assert.match(app, /history\.replaceState/);
+});
+
+test("results are announced and focusable for keyboard and screen reader users", () => {
+  assert.match(html, /id="results"[^>]*aria-live="polite"/);
+  assert.match(html, /id="resultsHeading" tabindex="-1"/);
+  assert.match(app, /resultsHeading.*\.focus/);
+});
