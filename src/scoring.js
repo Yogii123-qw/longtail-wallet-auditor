@@ -53,8 +53,10 @@ export function authorityPoints(mintAuthorityActive, freezeAuthorityActive) {
 }
 
 export function holderCountPoints(count) {
-  const n = num(count);
-  if (n === null || n < 0) return null;
+  // Defense in depth behind the audit boundary: a fractional, string,
+  // negative, or unsafe-integer count is unknown, not scored evidence.
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) return null;
+  const n = count;
   // Log scale: 10,000 holders or more scores 0, 10 or fewer scores full.
   const ratio = (4 - Math.log10(Math.max(1, n))) / 3;
   return WEIGHTS.holderCount * clamp01(ratio);

@@ -48,6 +48,14 @@ const outOfRange = (x, min, max) => {
   return n !== null && (n < min || n > max);
 };
 
+// A holder count is a count of wallets: only a safe integer number at or
+// above zero is evidence. A fraction, a string, a negative, or an unsafe
+// integer is corrupt upstream data and reads as unknown (null), never
+// rounded, coerced, or clamped into an invented holder base. Zero and
+// large safe integers stay valid.
+const validHolderCount = (x) =>
+  typeof x === "number" && Number.isSafeInteger(x) && x >= 0 ? x : null;
+
 // Holder freshness timestamps must be ISO datetimes with an explicit zone.
 // Anything else (free text, a bare number, a zone-less local time, an
 // impossible calendar date) reads as unknown instead of passing through
@@ -243,13 +251,13 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
 
     const gtScore = rangeNum(info?.gt_score, 0, 100);
     const poolScore = rangeNum(info?.gt_score_details?.pool, 0, 100);
-    const holderCount = rangeNum(info?.holders?.count, 0, Infinity);
+    const holderCount = validHolderCount(info?.holders?.count);
     const change24hPercent = rangeNum(
       priceAttributes?.h24_price_change_percentage?.[holding.mint], -100, Infinity);
     if (
       outOfRange(info?.gt_score, 0, 100) ||
       outOfRange(info?.gt_score_details?.pool, 0, 100) ||
-      outOfRange(info?.holders?.count, 0, Infinity) ||
+      (info?.holders?.count != null && holderCount === null) ||
       outOfRange(priceAttributes?.h24_price_change_percentage?.[holding.mint], -100, Infinity)
     ) {
       errors.push("Out-of-range figures from CoinGecko were treated as unknown");

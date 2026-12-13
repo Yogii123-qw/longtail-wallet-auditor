@@ -252,6 +252,40 @@ test("out-of-range GT, holders, and 24h change read as unknown, boundaries stay 
   assert.equal(calm.change24hPercent, -100);
 });
 
+test("corrupt holder count reads as unknown, safe integers stay valid", async () => {
+  // Hand values: 1.5, -1, "100", and 2**53 are not counts of wallets.
+  // Each reads as unknown with a null scoring component, never rounded
+  // or coerced. Zero and 1000000 are valid counts and stay exact.
+  for (const corrupt of [1.5, -1, "100", 2 ** 53]) {
+    const coingecko = stubCoinGecko();
+    const baseInfo = coingecko.tokenInfo.bind(coingecko);
+    coingecko.tokenInfo = async (mint) => {
+      const res = await baseInfo(mint);
+      res.attributes.holders.count = mint === "MintRisky" ? corrupt : 1000000;
+      return res;
+    };
+    const result = await auditWallet(WALLET, { solana: stubSolana(), coingecko });
+    const risky = result.tokens.find((t) => t.mint === "MintRisky");
+    const calm = result.tokens.find((t) => t.mint === "MintCalm");
+    assert.equal(risky.holderCount, null);
+    assert.equal(risky.components.holderCount, null);
+    assert.ok(risky.errors.some((e) => /Out-of-range/.test(e)));
+    assert.equal(calm.holderCount, 1000000);
+    assert.equal(calm.components.holderCount, 0);
+  }
+  const coingecko = stubCoinGecko();
+  const baseInfo = coingecko.tokenInfo.bind(coingecko);
+  coingecko.tokenInfo = async (mint) => {
+    const res = await baseInfo(mint);
+    if (mint === "MintCalm") res.attributes.holders.count = 0;
+    return res;
+  };
+  const result = await auditWallet(WALLET, { solana: stubSolana(), coingecko });
+  const calm = result.tokens.find((t) => t.mint === "MintCalm");
+  assert.equal(calm.holderCount, 0);
+  assert.equal(calm.components.holderCount, 15);
+});
+
 test("corrupt individual holder rows read as unknown, boundary rows stay valid", async () => {
   const coingecko = stubCoinGecko();
   const baseTop = coingecko.topHolders.bind(coingecko);
