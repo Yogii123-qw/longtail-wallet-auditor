@@ -103,3 +103,25 @@ test("deterministic: same input, same output", () => {
   const input = [tok({ valueUsd: 12345, volume24hUsd: 777 })];
   assert.deepEqual(exitStress(input), exitStress(input));
 });
+
+import { holderCliff } from "../src/exit.js";
+
+test("holder cliff values top-10 share against pool reserve", () => {
+  // Hand-derived: 40 percent of 1,000,000 market cap is 400,000 USD,
+  // which is 20 times a 20,000 USD reserve, so the band is critical.
+  assert.deepEqual(
+    holderCliff({ top10Percent: 40, marketCapUsd: 1000000, reserveUsd: 20000 }),
+    { top10ValueUsd: 400000, reserveMultiple: 20, band: "critical" },
+  );
+  assert.equal(
+    holderCliff({ top10Percent: 5, marketCapUsd: 100000, reserveUsd: 100000 }).band,
+    "info",
+  );
+});
+
+test("holder cliff refuses missing or out-of-range data", () => {
+  assert.equal(holderCliff({ top10Percent: null, marketCapUsd: 1, reserveUsd: 1 }), null);
+  assert.equal(holderCliff({ top10Percent: 140, marketCapUsd: 1, reserveUsd: 1 }), null);
+  assert.equal(holderCliff({ top10Percent: 10, marketCapUsd: 1, reserveUsd: 0 }), null);
+  assert.equal(holderCliff(), null);
+});

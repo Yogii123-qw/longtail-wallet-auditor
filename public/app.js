@@ -273,6 +273,7 @@ function renderTokens() {
         ${metric("Largest holder %", fmt(token.concentration?.largestPercent, 2))}
         ${metric("Top 3 holders %", fmt(token.concentration?.top3Percent, 2))}
         ${metric("Top-10 HHI (partial)", token.concentration ? `${token.concentration.top10Hhi} ${token.concentration.label}` : "not available")}
+        ${metric("Top-10 value vs pool reserve", token.holderCliff ? `${fmt(token.holderCliff.top10ValueUsd, 0)} USD, ${fmt(token.holderCliff.reserveMultiple, 2)}x reserve (${esc(token.holderCliff.band)})` : "not available")}
         ${metric("Authority on chain", authority)}
       </div>
       ${renderDrivers(token)}

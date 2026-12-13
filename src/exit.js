@@ -28,6 +28,23 @@ export function exitBand(exitRatio) {
   return "info";
 }
 
+// Holder cliff: the dollar value the top 10 holders control (market cap
+// times their share) next to the pool reserve that would have to absorb
+// a coordinated exit. Both inputs are already fetched from CoinGecko.
+// Missing or out-of-range data returns null, never a guessed multiple.
+export function holderCliff({ top10Percent, marketCapUsd, reserveUsd } = {}) {
+  const share = num(top10Percent);
+  const mcap = num(marketCapUsd);
+  const reserve = num(reserveUsd);
+  if (share === null || mcap === null || reserve === null) return null;
+  if (share < 0 || share > 100 || mcap < 0 || reserve <= 0) return null;
+  const top10ValueUsd = Math.round((mcap * share) / 100);
+  const reserveMultiple = Math.round((top10ValueUsd / reserve) * 100) / 100;
+  const band =
+    reserveMultiple >= 20 ? "critical" : reserveMultiple >= 5 ? "high" : reserveMultiple >= 1 ? "watch" : "info";
+  return { top10ValueUsd, reserveMultiple, band };
+}
+
 export function daysToExit(valueUsd, volume24hUsd) {
   const value = num(valueUsd);
   const volume = num(volume24hUsd);

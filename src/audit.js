@@ -9,7 +9,7 @@ import { concentrationProfile } from "./concentration.js";
 import { changeAlerts, sortAlerts } from "./alerts.js";
 import { portfolioSummary, priorityQueue } from "./portfolio.js";
 import { authorityDrift } from "./drift.js";
-import { exitStress } from "./exit.js";
+import { exitStress, holderCliff } from "./exit.js";
 import { groundedness } from "./grounded.js";
 import { scoreDrivers } from "./drivers.js";
 
@@ -212,6 +212,11 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       top10Percent,
       top10Source,
       concentration: concentrationProfile(holders?.holders),
+      holderCliff: holderCliff({
+        top10Percent,
+        marketCapUsd: num(priceAttributes?.market_cap_usd?.[holding.mint]),
+        reserveUsd: num(priceAttributes?.total_reserve_in_usd?.[holding.mint]),
+      }),
       topHolders: Array.isArray(holders?.holders)
         ? holders.holders.map((h) => ({
             rank: h.rank ?? null,

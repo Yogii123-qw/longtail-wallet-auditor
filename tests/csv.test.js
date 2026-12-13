@@ -24,6 +24,7 @@ test("csv row carries ranked token figures and authority state", () => {
         holderCount: 120,
         top10Percent: 61.5,
         concentration: { largestPercent: 30, top3Percent: 48, top10Hhi: 1450 },
+        holderCliff: { top10ValueUsd: 1537500, reserveMultiple: 8.54, band: "high" },
         gtScore: 40,
         chain: { mintAuthority: "Auth111", freezeAuthority: null },
         flags: ["Mint authority active", "Top 10 holders hold over half"],
@@ -33,7 +34,7 @@ test("csv row carries ranked token figures and authority state", () => {
   assert.equal(
     csv,
     header +
-      "\n1,MintAAA,AAA,Alpha,82.5,Severe,100,12.5,0.25,-4.5,90000,2500000,180000,50,120,61.5,30,48,1450,40,active,revoked,Mint authority active; Top 10 holders hold over half\n",
+      "\n1,MintAAA,AAA,Alpha,82.5,Severe,100,12.5,0.25,-4.5,90000,2500000,180000,50,120,61.5,30,48,1450,1537500,8.54,high,40,active,revoked,Mint authority active; Top 10 holders hold over half\n",
   );
 });
 
@@ -82,7 +83,7 @@ test("csv with no tokens is header only and nulls stay empty", () => {
   const csv = buildCsv({
     tokens: [{ mint: "MintDDD", symbol: null, name: null, score: null, band: "Not scored", coveragePercent: 0, flags: [] }],
   });
-  assert.equal(csv.split("\n")[1], "1,MintDDD,,,,Not scored,0,,,,,,,,,,,,,,unknown,unknown,");
+  assert.equal(csv.split("\n")[1], "1,MintDDD,,,,Not scored,0,,,,,,,,,,,,,,,,,unknown,unknown,");
 });
 
 test("csv keeps audit rank order and negative figures untouched", () => {
