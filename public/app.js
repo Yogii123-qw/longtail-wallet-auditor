@@ -89,11 +89,35 @@ function renderResult(result) {
     ["Audited in full", fmt(result.auditedCount, 0)],
     ["Skipped by cap", fmt(result.skippedCount, 0)],
     ["Scored tokens", fmt(result.scoredCount, 0)],
+    ["Priced value USD", fmt(result.portfolio?.totalValueUsd, 2)],
+    ["Value weighted risk", fmt(result.portfolio?.valueWeightedRisk, 1)],
+    ["Value scoring 50+", fmt(result.portfolio?.highRiskValueUsd, 2)],
+    ["Active mint authority", fmt(result.portfolio?.activeMintAuthorityCount, 0)],
   ];
   $("summary").innerHTML = cards
     .map(([label, value]) => `<div class="summary-card"><div class="value">${esc(value)}</div><div class="label">${esc(label)}</div></div>`)
     .join("");
 
+  const queue = result.priorityQueue ?? [];
+  $("queuePanel").innerHTML = queue.length
+    ? `<h3>Check first queue</h3><p class="hint">Ordered by measured urgency. Inspection order only, not trade advice.</p><ul class="flags">${queue.map((q) => `<li><strong>${esc(q.symbol ?? q.mint)}</strong> score ${esc(q.score === null ? "not scored" : fmt(q.score, 1))}: ${esc(q.reasons.join("; "))}</li>`).join("")}</ul>`
+    : "";
+
+  const renderFindings = (title, report, summary) => {
+    if (!report) return "";
+    const rows = (report.findings ?? []).slice(0, 12).map((f) =>
+      `<li><strong>${esc(f.severity)}</strong> ${esc(f.symbol ?? f.mint)}: ${esc(f.detail ?? f.message ?? f.code ?? "")}</li>`);
+    return `<h3>${esc(title)}</h3><p class="hint">${esc(summary)}</p>` +
+      (rows.length ? `<ul class="flags">${rows.join("")}</ul>` : '<p class="hint">No findings.</p>');
+  };
+  $("driftPanel").innerHTML = result.drift
+    ? renderFindings("Authority and concentration drift", result.drift,
+        `Verdict: ${result.drift.verdict}. Drift index ${fmt(result.drift.driftIndex, 0)} of 100. Checked ${fmt(result.drift.checkedCount, 0)}, unknown ${fmt(result.drift.unknownCount, 0)}.`)
+    : '<h3>Authority and concentration drift</h3><p class="hint">Import a previous snapshot to run the drift check. Without one, drift is unknown, not clean.</p>';
+  $("exitPanel").innerHTML = renderFindings("Exit-liquidity stress", result.exit,
+    `Verdict: ${result.exit?.verdict ?? "unknown"}. Trapped value ${fmt(result.exit?.trappedValueUsd, 2)} USD (${fmt(result.exit?.trappedSharePercent, 1)} percent of priced value). Unknown ${fmt(result.exit?.unknownCount, 0)} tokens.`);
+  $("groundedPanel").innerHTML = renderFindings("Groundedness check", result.grounded,
+    `Verdict: ${result.grounded?.verdict ?? "unknown"}. Grounded ${fmt(result.grounded?.grounded, 0)} of ${fmt(result.grounded?.total, 0)} tokens, ${fmt((result.grounded?.groundedValueShare ?? 0) * 100, 1)} percent of priced value.`);
   $("steps").innerHTML = result.steps.map((s) => `<li>${esc(s.step)} (${esc(s.at)} UTC)</li>`).join("");
 
   if (result.diff) {
@@ -106,7 +130,11 @@ function renderResult(result) {
       if (change.priceChangePercent !== undefined) parts.push(`price change ${change.priceChangePercent}%`);
       return `<li>${esc(parts.join(", "))}</li>`;
     });
+    const alertRows = (result.diff.alerts ?? []).map(
+      (a) => `<li><strong>${esc(a.severity)}</strong> ${esc(a.symbol ?? a.mint)}: ${esc(a.message)}</li>`,
+    );
     $("diffPanel").innerHTML =
+      (alertRows.length ? `<h3>Change alerts</h3><ul class="flags">${alertRows.join("")}</ul>` : "") +
       `<h3>Diff against imported snapshot</h3><ul class="diff-list">${rows.join("")}</ul>`;
   } else {
     $("diffPanel").innerHTML = "";
@@ -162,6 +190,9 @@ function renderResult(result) {
         ${metric("GT score", fmt(token.gtScore, 1))}
         ${metric("Holders", fmt(token.holderCount, 0))}
         ${metric("Top 10 holders %", fmt(token.top10Percent, 2))}
+        ${metric("Largest holder %", fmt(token.concentration?.largestPercent, 2))}
+        ${metric("Top 3 holders %", fmt(token.concentration?.top3Percent, 2))}
+        ${metric("Top-10 HHI (partial)", token.concentration ? `${token.concentration.top10Hhi} ${token.concentration.label}` : "not available")}
         ${metric("Authority on chain", authority)}
       </div>
       ${flags}
@@ -223,6 +254,16 @@ $("exportSnapshot").addEventListener("click", () => {
   if (lastResult) {
     const { memo, ...snapshotData } = lastResult;
     download("wallet-audit-snapshot.json", JSON.stringify(snapshotData, null, 2), "application/json");
+  }
+});
+
+$("downloadManifest").addEventListener("click", () => {
+  if (lastResult?.evidenceManifest) {
+    download(
+      "wallet-audit-evidence-manifest.json",
+      JSON.stringify(lastResult.evidenceManifest, null, 2),
+      "application/json",
+    );
   }
 });
 

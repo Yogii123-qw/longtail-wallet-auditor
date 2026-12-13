@@ -2,6 +2,13 @@ import { isValidSolanaAddress } from "./base58.js";
 import { SPL_TOKEN_PROGRAM, TOKEN_2022_PROGRAM } from "./solana.js";
 import { scoreToken } from "./scoring.js";
 import { buildMemo } from "./memo.js";
+import { buildEvidenceManifest } from "./manifest.js";
+import { concentrationProfile } from "./concentration.js";
+import { changeAlerts, sortAlerts } from "./alerts.js";
+import { portfolioSummary, priorityQueue } from "./portfolio.js";
+import { authorityDrift } from "./drift.js";
+import { exitStress } from "./exit.js";
+import { groundedness } from "./grounded.js";
 
 export const MAX_AUDIT_TOKENS = 25;
 
@@ -201,6 +208,7 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       holdersLastUpdated: info?.holders?.last_updated ?? holders?.last_updated_at ?? null,
       top10Percent,
       top10Source,
+      concentration: concentrationProfile(holders?.holders),
       topHolders: Array.isArray(holders?.holders)
         ? holders.holders.map((h) => ({
             rank: h.rank ?? null,
@@ -255,8 +263,20 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
     steps,
     walletEvidence: [balance.evidence, spl.evidence, token2022.evidence],
     tokens,
+    portfolio: portfolioSummary(tokens),
+    priorityQueue: priorityQueue(tokens),
     diff: snapshot ? diffSnapshots(snapshot, tokens) : null,
+    drift: snapshot ? authorityDrift(snapshot.tokens, tokens) : null,
+    exit: exitStress(tokens),
+    grounded: groundedness(tokens, { referenceTimeMs: now().getTime() }),
   };
+  const allEvidence = [...result.walletEvidence];
+  for (const token of tokens) allEvidence.push(...token.evidence);
+  result.evidenceManifest = buildEvidenceManifest({
+    wallet,
+    finishedAt: result.finishedAt,
+    evidence: allEvidence,
+  });
   result.memo = buildMemo(result);
   return result;
 }
@@ -283,14 +303,18 @@ export function diffSnapshots(snapshot, currentTokens) {
     const beforeFreeze = before.chain?.freezeAuthority ?? null;
     const nowFreeze = token.chain?.freezeAuthority ?? null;
     if (beforeFreeze !== nowFreeze) entry.freezeAuthorityChanged = true;
+    if (before.top10Percent !== null && before.top10Percent !== undefined && token.top10Percent !== null && token.top10Percent !== undefined) {
+      entry.top10Delta = Math.round((token.top10Percent - before.top10Percent) * 100) / 100;
+    }
     if (before.priceUsd && token.priceUsd) {
       entry.priceChangePercent = Math.round(((token.priceUsd - before.priceUsd) / before.priceUsd) * 10000) / 100;
     }
     changes.push(entry);
   }
+  const alerts = sortAlerts(currentTokens.flatMap((token) => changeAlerts(previous.get(token.mint), token)));
   const currentMints = new Set(currentTokens.map((t) => t.mint));
   for (const mint of previous.keys()) {
     if (!currentMints.has(mint)) changes.push({ mint, change: "no_longer_held" });
   }
-  return { snapshotWallet: snapshot?.wallet ?? null, snapshotFinishedAt: snapshot?.finishedAt ?? null, changes };
+  return { snapshotWallet: snapshot?.wallet ?? null, snapshotFinishedAt: snapshot?.finishedAt ?? null, changes, alerts };
 }

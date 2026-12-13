@@ -4,6 +4,10 @@ A read-only agent that audits the health of a Solana wallet. Paste a public wall
 
 Built during the CoinGecko Long Tail Hackathon, AI Agents track, starting 4 December 2026. This is a new project built inside the hackathon window.
 
+Who it is for: a Solana holder with many long tail tokens who needs to know, before signing anything, which holdings carry a live mint or freeze authority, concentrated holders, or thin pool quality. One paste, one ranked answer, with the evidence attached to every figure.
+
+Judge path, about one minute: open the live demo, paste a public wallet address, run the audit, open the highest risk token, expand its evidence section, then download the memo. No login, no wallet connection, and no signature are requested at any step. To run it yourself instead, follow "Run it locally" below. The test suite runs with `npm test` and needs no key.
+
 ## What it does
 
 The audit runs in fixed steps. It validates the address as a 32 byte base58 public key before any network call. It reads the SOL balance and the SPL Token and Token-2022 token accounts from Solana RPC and drops zero balances. When CoinGecko is connected, it prices the holdings in one batch call so the full audit cap of 25 tokens keeps the most valuable positions, and it reports how many mints were skipped by the cap. For each audited mint it fetches CoinGecko token info and top holders, and it reads the mint account directly from Solana to verify mint authority, freeze authority, supply, decimals, and Token-2022 extensions. Where CoinGecko and the chain disagree on authority, the token card shows a flag instead of silently picking one side.
@@ -21,6 +25,28 @@ The score runs from 0 to 100 and higher means riskier. Weights are fixed in `src
 - Market movement, 15 points, split between absolute 24 hour price change and 24 hour volume on a log scale.
 
 Missing data is never replaced with a guess. A component without input data is null, the final score is normalized over the weights that were available, and each token shows its data coverage percentage. A token with fewer than three available components is reported as not scored. The score is a triage heuristic, not a safety guarantee and not financial advice. Holder data from CoinGecko is beta data, and token names and symbols are source metadata rather than proof of authenticity.
+
+## Evidence manifest
+
+Each audit folds every evidence record into one tamper-evident manifest. A leaf is the SHA-256 of the canonical JSON encoding of the six evidence fields (source, endpoint, fetch time, status, cache flag, body hash). Records are deduped and sorted before hashing, so the Merkle root does not depend on fetch completion order. The manifest also carries its own hash over the version, algorithm, wallet, finish time, leaf hashes, and root.
+
+The audit page offers the manifest as a JSON download next to the memo and snapshot. Anyone can check it offline, with no API key, from a clone of this repository:
+
+```sh
+npm run verify -- wallet-audit-evidence-manifest.json
+```
+
+A clean manifest prints `"ok": true` with the wallet, leaf count, and Merkle root, and exits 0. A tampered manifest exits 1 and names each mismatch. A missing or unreadable file exits 2. Editing, adding, or removing any evidence record after the audit changes a leaf, the root, and the manifest hash, and verification reports the mismatch. The manifest proves the evidence set was not changed after the audit. It does not prove the upstream data itself was correct, and it is not a signature.
+
+## Concentration profile and change alerts
+
+The top-10 holder sum alone hides the shape of concentration. One holder at 70 percent and ten holders at 7 percent each sum to the same 70 percent. Each token card therefore also shows the largest holder, the top 3 share, and a partial top-10 Herfindahl-Hirschman Index: the sum of squared percentage shares over the returned top holder rows, on the 0 to 10000 scale, labeled Lower below 1500, Moderate from 1500 to 2500, and High above 2500. It is a lower bound on full concentration because holders outside the returned rows are not counted, and it does not change the risk score.
+
+Importing a previous snapshot also produces deterministic change alerts, not just a diff table. Rules are fixed in `src/alerts.js`: mint or freeze authority active now and revoked in the snapshot is critical, a risk score worsening of 10 points or more, a holder count fall of 20 percent or more, and a top-10 share rise of 10 percentage points or more are high, a price fall of 50 percent or more is a watch item, and authority revocation or a score improvement of 10 points or more is reported as info. Authority alerts need a chain read on both sides, and missing data on either side stays silent.
+
+## Wallet rollup and check first queue
+
+Above the token cards, the audit rolls the wallet up: band counts, active mint and freeze authority counts, priced value with its coverage percentage, value weighted risk, and the USD value sitting in tokens scoring 50 or more and 75 or more. Tokens without a CoinGecko price are excluded from value totals and counted in the coverage figure, never estimated. The check first queue then orders up to five tokens by measured urgency, score plus active authority, each with its reasons stated. It is an inspection order, not trade advice. The same rollup and queue appear in the downloadable memo.
 
 ## How Coingecko API is used
 
@@ -68,7 +94,7 @@ Run the test suite with:
 npm test
 ```
 
-The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, and snapshot diffing. Test fixtures are labeled as fixtures and are never shown as live data.
+The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, and the verify command exit codes. The suite is 104 tests. Test fixtures are labeled as fixtures and are never shown as live data.
 
 ## Project layout
 
@@ -80,6 +106,14 @@ src/coingecko.js     CoinGecko client, key header, cache, retry
 src/scoring.js       Deterministic risk score and fixed weights
 src/memo.js          Markdown memo generation
 src/evidence.js      Evidence records and SHA-256 hashing
+src/manifest.js      Merkle root evidence manifest and offline verification
+src/concentration.js Partial top-10 HHI concentration profile
+src/alerts.js        Deterministic snapshot change alerts
+src/portfolio.js     Wallet rollup, value at risk, check first queue
+src/drift.js         Authority and concentration drift against a snapshot
+src/exit.js          Exit-liquidity stress against pool reserve and volume
+src/grounded.js      Groundedness verifier over hashed evidence records
+scripts/verify-manifest.js  Offline manifest check, npm run verify
 src/base58.js        Base58 decode and Solana address validation
 src/cache.js         TTL cache
 public/              Browser interface, no build step
@@ -87,9 +121,21 @@ tests/               Node test runner suites
 docs/                Architecture notes and demo script
 ```
 
+## Authority and concentration drift
+
+Importing a previous snapshot also runs a drift check that the score alone cannot show. Per mint, the auditor compares mint and freeze authority identity between the two audits: an authority that was revoked and is active again is critical, an authority that changed hands is high, and a revocation is reported as info. Newly added Token-2022 extensions are flagged, with permanent delegate, transfer hook, and similar control extensions rated high. A partial top-10 HHI rise of 500 points or more is high, 250 or more is a watch item. Tokens without a chain read on either side are counted as unknown and never guessed. The result is a drift index from 0 to 100 with a plain verdict, shown in the interface and the memo. Drift sits beside the risk score and does not change its fixed weights.
+
+## Exit-liquidity stress
+
+A good risk score does not mean a position can be sold. The auditor also compares each position with the pool that would have to absorb it: value against total reserve from CoinGecko onchain data, and orderly-exit days at 10 percent of 24h volume. A position over a fifth of its pool is critical, over 5 percent is high, and a position with no recorded volume has no visible exit market. The wallet summary reports trapped value and its share of priced value. Tokens without value or reserve data are counted unknown and never shown as easy exits. Exit stress sits beside the risk score and does not change its fixed weights.
+
+## Groundedness check
+
+The track asks whether the agent acts reliably and whether its answers are grounded in data. The auditor checks itself: every token must carry both a CoinGecko onchain evidence record and a Solana RPC evidence record, and every record must name its endpoint, its fetch time, a 2xx status, and the SHA-256 hash of the response body. A token with no evidence is critical and its figures are called ungrounded in plain text. Evidence older than 15 minutes is flagged stale, cached evidence is noted and still hash-verified. The wallet summary reports the grounded share by token count and by priced value, so a judge can see exactly how much of the audit traces to hashed upstream data. Groundedness sits beside the risk score and does not change its fixed weights.
+
 ## Screenshots
 
-Desktop and mobile views of the current local build are in `docs/screenshots/`. They were captured without a CoinGecko key connected, which the interface states plainly. Screenshots with live CoinGecko data will replace them once a key is configured on the demo server.
+Desktop and mobile views in `docs/screenshots/` show an earlier layout captured without a CoinGecko key connected, which the interface states plainly. The live demo is the current build. Result screenshots from a live audit are captured separately for the submission, so these files are layout references, not live-data proof.
 
 ## License
 

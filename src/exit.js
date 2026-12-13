@@ -1,0 +1,151 @@
+// Exit-liquidity stress: can this wallet actually leave its positions?
+//
+// Pure and deterministic: no network, clock, or randomness. Inputs are the
+// token rows the auditor already produces from CoinGecko onchain data
+// (valueUsd, reserveUsd from total_reserve_in_usd, volume24hUsd). The fixed
+// risk score grades token quality; this answers a different question a
+// holder asks before signing anything: how large is my position next to the
+// pool that would have to absorb it, and how many days of normal volume
+// would an orderly exit take at a 10 percent participation rate?
+//
+// Missing reserve or value data is counted unknown and never guessed, so a
+// failed CoinGecko read cannot masquerade as an easy exit. This module sits
+// beside the risk score and does not change its fixed weights.
+
+const SEVERITY_RANK = { critical: 0, high: 1, watch: 2, info: 3 };
+export const PARTICIPATION_RATE = 0.1;
+
+function num(x) {
+  return typeof x === "number" && Number.isFinite(x) ? x : null;
+}
+
+export function exitBand(exitRatio) {
+  // Position size as a share of total pool reserve.
+  if (exitRatio === null) return null;
+  if (exitRatio > 0.2) return "critical";
+  if (exitRatio > 0.05) return "high";
+  if (exitRatio > 0.01) return "watch";
+  return "info";
+}
+
+export function daysToExit(valueUsd, volume24hUsd) {
+  const value = num(valueUsd);
+  const volume = num(volume24hUsd);
+  if (value === null || volume === null) return null;
+  if (value <= 0) return 0;
+  if (volume <= 0) return Infinity;
+  return value / (PARTICIPATION_RATE * volume);
+}
+
+function tokenFinding(token) {
+  const value = num(token.valueUsd);
+  const reserve = num(token.reserveUsd);
+  if (value === null || reserve === null || reserve <= 0) return null;
+  const exitRatio = value / reserve;
+  const days = daysToExit(value, token.volume24hUsd);
+  let severity = exitBand(exitRatio);
+  const reasons = [
+    `position is ${(exitRatio * 100).toFixed(2)} percent of pool reserve ` +
+      `($${Math.round(value)} of $${Math.round(reserve)})`,
+  ];
+  if (days === Infinity) {
+    severity = "critical";
+    reasons.push("no 24h volume recorded, no visible exit market");
+  } else if (days !== null && days > 30) {
+    if (SEVERITY_RANK[severity] > SEVERITY_RANK.high) severity = "high";
+    reasons.push(`orderly exit at 10 percent of daily volume takes about ${Math.ceil(days)} days`);
+  } else if (days !== null && days > 7) {
+    if (SEVERITY_RANK[severity] > SEVERITY_RANK.watch) severity = "watch";
+    reasons.push(`orderly exit at 10 percent of daily volume takes about ${Math.ceil(days)} days`);
+  }
+  return {
+    mint: token.mint,
+    symbol: token.symbol ?? null,
+    severity,
+    valueUsd: value,
+    reserveUsd: reserve,
+    exitRatio: Math.round(exitRatio * 10000) / 10000,
+    daysToExit: days === null || days === Infinity ? days : Math.round(days * 10) / 10,
+    detail: reasons.join("; "),
+  };
+}
+
+export function exitStress(tokens = []) {
+  const findings = [];
+  let checkedCount = 0;
+  let unknownCount = 0;
+  let pricedValueUsd = 0;
+  let trappedValueUsd = 0;
+  let unknownValueUsd = 0;
+
+  for (const token of tokens ?? []) {
+    const value = num(token.valueUsd);
+    if (value !== null && value > 0) pricedValueUsd += value;
+    const finding = tokenFinding(token);
+    if (!finding) {
+      unknownCount += 1;
+      if (value !== null && value > 0) unknownValueUsd += value;
+      continue;
+    }
+    checkedCount += 1;
+    if (finding.severity === "critical" || finding.severity === "high") {
+      trappedValueUsd += Math.max(0, finding.valueUsd);
+    }
+    findings.push(finding);
+  }
+
+  findings.sort(
+    (a, b) =>
+      SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+      b.valueUsd - a.valueUsd ||
+      String(a.mint).localeCompare(String(b.mint)),
+  );
+  const counts = { critical: 0, high: 0, watch: 0, info: 0 };
+  for (const f of findings) counts[f.severity] += 1;
+  const trappedShare =
+    pricedValueUsd > 0 ? Math.round((trappedValueUsd / pricedValueUsd) * 1000) / 10 : null;
+
+  return {
+    checkedCount,
+    unknownCount,
+    counts,
+    pricedValueUsd: Math.round(pricedValueUsd),
+    trappedValueUsd: Math.round(trappedValueUsd),
+    unknownValueUsd: Math.round(unknownValueUsd),
+    trappedSharePercent: trappedShare,
+    verdict:
+      counts.critical > 0
+        ? "trapped positions present: exit would move the pool or has no market"
+        : counts.high > 0
+          ? "heavy positions present: plan exits in tranches"
+          : counts.watch > 0
+            ? "exits look orderly with minor size pressure"
+            : checkedCount > 0
+              ? "all checked positions are small next to their pools"
+              : "exit unknown: no token had value and reserve data",
+    findings,
+  };
+}
+
+export function exitMemoLines(report) {
+  const lines = [
+    "## Exit-liquidity stress",
+    "",
+    `Checked ${report.checkedCount} token(s) with value and reserve data; ` +
+      `${report.unknownCount} unknown (missing data, not guessed). ` +
+      `Trapped value $${report.trappedValueUsd} of $${report.pricedValueUsd} priced` +
+      (report.trappedSharePercent === null ? "" : ` (${report.trappedSharePercent} percent)`) +
+      `. Verdict: ${report.verdict}.`,
+    "",
+  ];
+  const flagged = report.findings.filter((f) => f.severity !== "info");
+  if (!flagged.length) {
+    lines.push("No exit pressure findings.", "");
+    return lines;
+  }
+  for (const f of flagged) {
+    lines.push(`- [${f.severity}] ${f.symbol ?? f.mint}: ${f.detail}`);
+  }
+  lines.push("");
+  return lines;
+}

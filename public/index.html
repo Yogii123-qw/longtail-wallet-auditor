@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LongTail Wallet Auditor</title>
 <meta name="description" content="Read-only Solana wallet health audit with CoinGecko onchain data and on-chain authority checks.">
+<link rel="icon" type="image/png" href="/logo.png">
+<meta property="og:image" content="/logo.png">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -25,6 +27,11 @@
   </section>
 
   <div id="cgBanner" class="banner" role="status">Checking CoinGecko connection status.</div>
+
+  <section class="panel" aria-labelledby="whyHeading">
+    <h2 id="whyHeading">Why this audit can be checked</h2>
+    <p>Authority state is read from the Solana mint account itself, and any disagreement with CoinGecko is flagged on the token card instead of resolved silently. The score weights are fixed in the code, missing data lowers the coverage figure instead of being guessed, and a token with too little data is reported as not scored. Every figure traces to an evidence record with endpoint, UTC fetch time, and SHA-256 of the upstream response, and the whole set folds into one Merkle root in the downloadable evidence manifest, so the trail can be verified offline with no API key. Each card also shows the shape of holder concentration, largest holder, top 3 share, and a partial top-10 HHI, and importing a previous snapshot flags measured changes with fixed alert rules. The wallet rollup totals priced value, value weighted risk, and value sitting in high scoring tokens, and the check first queue orders inspection by measured urgency.</p>
+  </section>
 
   <section class="panel" aria-labelledby="auditHeading">
     <h2 id="auditHeading">Run an audit</h2>
@@ -55,12 +62,17 @@
       <div class="results-actions">
         <button id="downloadMemo" class="ghost-button" type="button">Download memo</button>
         <button id="exportSnapshot" class="ghost-button" type="button">Export snapshot</button>
+        <button id="downloadManifest" class="ghost-button" type="button">Evidence manifest</button>
       </div>
     </div>
     <p id="resultMeta" class="hint"></p>
     <div id="summary" class="summary-grid"></div>
     <ol id="steps" class="steps"></ol>
+    <div id="queuePanel"></div>
     <div id="diffPanel"></div>
+    <div id="driftPanel"></div>
+    <div id="exitPanel"></div>
+    <div id="groundedPanel"></div>
     <div class="table-head">
       <h3>Tokens ranked by risk</h3>
       <span class="attribution">On-chain data powered by <a href="https://www.geckoterminal.com" rel="noopener" target="_blank">GeckoTerminal</a> via the <a href="https://www.coingecko.com/en/api" rel="noopener" target="_blank">Coingecko</a> API. Data powered by Coingecko.</span>

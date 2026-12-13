@@ -1,0 +1,105 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { exitStress, exitBand, daysToExit, exitMemoLines } from "../src/exit.js";
+
+const tok = (over) => ({ mint: "M1", symbol: "AAA", valueUsd: 100, reserveUsd: 100000, volume24hUsd: 50000, ...over });
+
+test("small position next to pool is info", () => {
+  const r = exitStress([tok({})]);
+  assert.equal(r.counts.info, 1);
+  assert.equal(r.trappedValueUsd, 0);
+  assert.match(r.verdict, /small next to their pools/);
+});
+
+test("band boundaries are exact", () => {
+  assert.equal(exitBand(0.01), "info");
+  assert.equal(exitBand(0.0101), "watch");
+  assert.equal(exitBand(0.05), "watch");
+  assert.equal(exitBand(0.0501), "high");
+  assert.equal(exitBand(0.2), "high");
+  assert.equal(exitBand(0.2001), "critical");
+  assert.equal(exitBand(null), null);
+});
+
+test("position over a fifth of reserve is critical and trapped", () => {
+  const r = exitStress([tok({ valueUsd: 30000 })]);
+  assert.equal(r.counts.critical, 1);
+  assert.equal(r.trappedValueUsd, 30000);
+  assert.equal(r.trappedSharePercent, 100);
+});
+
+test("zero volume with a real position is critical", () => {
+  const r = exitStress([tok({ volume24hUsd: 0 })]);
+  assert.equal(r.counts.critical, 1);
+  assert.equal(r.findings[0].daysToExit, Infinity);
+});
+
+test("slow volume escalates to high past 30 days", () => {
+  const r = exitStress([tok({ valueUsd: 1000, reserveUsd: 1000000, volume24hUsd: 100 })]);
+  assert.equal(r.counts.high, 1);
+  assert.equal(r.findings[0].daysToExit, 100);
+});
+
+test("missing reserve is unknown, never an easy exit", () => {
+  const r = exitStress([tok({ reserveUsd: null })]);
+  assert.equal(r.checkedCount, 0);
+  assert.equal(r.unknownCount, 1);
+  assert.equal(r.unknownValueUsd, 100);
+  assert.match(r.verdict, /exit unknown/);
+});
+
+test("missing value is unknown and unpriced", () => {
+  const r = exitStress([tok({ valueUsd: null })]);
+  assert.equal(r.unknownCount, 1);
+  assert.equal(r.pricedValueUsd, 0);
+  assert.equal(r.trappedSharePercent, null);
+});
+
+test("zero reserve is unknown, not division by zero", () => {
+  const r = exitStress([tok({ reserveUsd: 0 })]);
+  assert.equal(r.unknownCount, 1);
+  assert.equal(r.findings.length, 0);
+});
+
+test("daysToExit math and edges", () => {
+  assert.equal(daysToExit(1000, 1000), 10);
+  assert.equal(daysToExit(0, 0), 0);
+  assert.equal(daysToExit(5, 0), Infinity);
+  assert.equal(daysToExit(null, 5), null);
+  assert.equal(daysToExit(5, null), null);
+});
+
+test("findings sort critical first then value descending", () => {
+  const r = exitStress([
+    tok({ mint: "A", valueUsd: 6000 }),
+    tok({ mint: "B", valueUsd: 40000 }),
+    tok({ mint: "C", valueUsd: 25000 }),
+  ]);
+  assert.deepEqual(r.findings.map((f) => f.mint), ["B", "C", "A"]);
+});
+
+test("trapped share mixes trapped and free value", () => {
+  const r = exitStress([tok({ mint: "A", valueUsd: 10000 }), tok({ mint: "B", valueUsd: 100 })]);
+  assert.equal(r.trappedValueUsd, 10000);
+  assert.equal(r.trappedSharePercent, 99);
+});
+
+test("empty wallet is unknown verdict, no crash", () => {
+  const r = exitStress([]);
+  assert.equal(r.checkedCount, 0);
+  assert.match(r.verdict, /exit unknown/);
+});
+
+test("memo lines carry verdict, unknowns, flagged only", () => {
+  const r = exitStress([tok({ mint: "A", valueUsd: 30000 }), tok({ mint: "B" }), tok({ mint: "C", reserveUsd: null })]);
+  const text = exitMemoLines(r).join("\n");
+  assert.match(text, /Exit-liquidity stress/);
+  assert.match(text, /1 unknown/);
+  assert.match(text, /\[critical\] AAA/);
+  assert.equal((text.match(/^- \[/gm) || []).length, 1);
+});
+
+test("deterministic: same input, same output", () => {
+  const input = [tok({ valueUsd: 12345, volume24hUsd: 777 })];
+  assert.deepEqual(exitStress(input), exitStress(input));
+});

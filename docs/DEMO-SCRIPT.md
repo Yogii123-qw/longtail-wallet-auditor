@@ -1,9 +1,65 @@
-# Demo script, three minutes
+# Demo script, under three minutes
 
-1. Open the demo URL. Point at the connection banner. With a key configured it states that CoinGecko is connected and shows the attribution line.
-2. Paste a public Solana wallet address that holds long tail tokens. Run the audit. Note that no wallet connection or signature is requested.
-3. Walk the summary row: SOL balance, token accounts, nonzero mints, audited count, skipped count. Mention the 25 token cap and that skipped mints are counted, not hidden.
-4. Open the highest risk token card. Read the score, the data coverage, top 10 holder concentration, GT score, holder count, and the authority state read from Solana RPC.
-5. Expand the evidence section. Show the CoinGecko endpoints, fetch timestamps, and SHA-256 hashes. State that every figure on the card traces to one of these responses.
-6. Download the memo and the snapshot. Re-run the audit with the snapshot imported to show the diff view.
-7. Close on limits: the score is a heuristic, holder data is beta, missing data lowers coverage instead of being guessed, and the agent never signs or moves funds.
+Target runtime 2 minutes 40 seconds. Record only from the public demo
+with live CoinGecko data connected. No key, environment screen, or
+account page may appear in any frame. Replace bracketed values with the
+real figures on screen. If a figure is missing, say the coverage line
+instead of inventing a number.
+
+## 0:00 to 0:20, the problem
+
+Screen: demo home page, attribution line visible.
+Say: "If you hold long tail tokens on Solana, the risk is rarely the
+price. It is a live mint authority, a freeze authority, ten wallets
+holding most of the supply, or a pool too thin to exit. LongTail Wallet
+Auditor checks all of that for your whole wallet, read-only, before you
+sign anything."
+
+## 0:20 to 0:45, the agent works alone
+
+Screen: paste a public wallet address, press run, step status visible.
+Say: "I paste a public wallet address. No wallet connection, no
+signature. The agent reads the token accounts from Solana RPC, prices
+the holdings in one CoinGecko batch call, then audits up to twenty-five
+tokens. Anything skipped by the cap is counted on screen, not hidden."
+
+## 0:45 to 1:20, the ranked result
+
+Screen: summary row, then the highest risk token card.
+Say: "Here is the result, ranked by risk. This token scores [score] out
+of one hundred, with [coverage] percent data coverage. Top ten holders
+control [percent] percent, and the largest holder alone holds [largest]
+percent. The partial top-ten HHI is [hhi], so the shape of the
+concentration is visible, not just the sum. The pool quality component
+comes from the GT
+score. And this authority state was read directly from the Solana mint
+account, not from a price feed. Where CoinGecko and the chain disagree,
+the card flags it instead of picking a side."
+
+## 1:20 to 1:55, grounded numbers
+
+Screen: expand the evidence section on the same card.
+Say: "Every figure traces to a response. Endpoint, fetch time in UTC,
+and a SHA-256 hash of the upstream data. The score weights are fixed in
+the code and published in the README. Missing data lowers coverage. It
+is never replaced with a guess, and a token with too little data is
+reported as not scored."
+
+## 1:55 to 2:25, memo and change over time
+
+Screen: download the evidence manifest, run npm run verify in a
+terminal, then import the earlier snapshot and show the alerts.
+Say: "The whole evidence trail folds into one Merkle root. Anyone can
+verify the downloaded manifest offline, no API key: npm run verify
+prints ok true. The audit also exports a memo and a JSON snapshot. Run
+it again later with the snapshot imported, and fixed rules flag what
+changed: authority switched on, score worsened, holders left,
+concentration rose. Nothing is stored on the server."
+
+## 2:25 to 2:40, limits and close
+
+Screen: attribution line and limits text.
+Say: "This is a triage heuristic, not financial advice. Holder data is
+beta, and the agent never signs or moves funds. LongTail Wallet
+Auditor: know which tokens in your wallet deserve a second look, with
+the evidence attached. Data powered by Coingecko."
