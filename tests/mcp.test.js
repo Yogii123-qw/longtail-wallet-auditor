@@ -6,7 +6,7 @@ import { handleMcpLine, handleMcpMessage, MCP_TOOLS } from "../src/mcp.js";
 // Each test names the breakage it catches. Expectations are derived by
 // hand from the JSON-RPC and MCP shapes, not from the code under test.
 
-test("initialize names the server and protocol, tools/list exposes four read-only tools", async () => {
+test("initialize names the server and protocol, tools/list exposes five read-only tools", async () => {
   // Breakage caught: an MCP client cannot discover any tool.
   const init = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
   assert.equal(init.result.serverInfo.name, "longtail-wallet-auditor");
@@ -14,7 +14,7 @@ test("initialize names the server and protocol, tools/list exposes four read-onl
   const list = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   assert.deepEqual(
     list.result.tools.map((t) => t.name),
-    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest"],
+    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift"],
   );
   for (const tool of MCP_TOOLS) {
     assert.equal(tool.inputSchema.additionalProperties, false);
@@ -95,5 +95,77 @@ test("stdio server answers initialize and tools/list over real pipes", async () 
   assert.equal(code, 0);
   const lines = out.trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(lines.length, 2);
-  assert.equal(lines[1].result.tools.length, 4);
+  assert.equal(lines[1].result.tools.length, 5);
+});
+
+test("every MCP tool declares honest read-only annotations", async () => {
+  // Breakage caught: an agent client trusting a write-capable tool as
+  // safe, or treating live audit data as idempotent and caching it.
+  for (const tool of MCP_TOOLS) {
+    assert.equal(tool.annotations.readOnlyHint, true, tool.name);
+    assert.equal(tool.annotations.destructiveHint, false, tool.name);
+  }
+  const audit = MCP_TOOLS.find((t) => t.name === "audit_wallet");
+  assert.equal(audit.annotations.idempotentHint, false);
+  assert.equal(audit.annotations.openWorldHint, true);
+  for (const tool of MCP_TOOLS.filter((t) => t.name !== "audit_wallet")) {
+    assert.equal(tool.annotations.idempotentHint, true, tool.name);
+    assert.equal(tool.annotations.openWorldHint, false, tool.name);
+  }
+});
+
+test("authority_drift tool flags a revoked-then-active mint authority as critical 40", async () => {
+  // By hand: mint authority null then active is one critical finding,
+  // weight 40, drift index 40, one checked, none unknown.
+  const row = (mintAuthority) => ({
+    mint: "MintA", symbol: "AAA",
+    chain: { mintAuthority, freezeAuthority: null, extensions: [] },
+    concentration: { top10Hhi: 1000 },
+  });
+  const res = await handleMcpMessage({
+    jsonrpc: "2.0", id: 9, method: "tools/call",
+    params: { name: "authority_drift", arguments: { before: [row(null)], after: [row("Auth1")] } },
+  });
+  assert.equal(res.result.isError, false);
+  const drift = res.result.structuredContent.drift;
+  assert.equal(drift.driftIndex, 40);
+  assert.equal(drift.counts.critical, 1);
+  assert.equal(drift.checkedCount, 1);
+  assert.equal(drift.unknownCount, 0);
+  assert.equal(drift.findings[0].type, "mint_authority_added");
+});
+
+test("authority_drift counts missing chain data as unknown, never clean", async () => {
+  const res = await handleMcpMessage({
+    jsonrpc: "2.0", id: 10, method: "tools/call",
+    params: {
+      name: "authority_drift",
+      arguments: {
+        before: [{ mint: "MintA", chain: null }],
+        after: [{ mint: "MintA", chain: { mintAuthority: "Auth1", freezeAuthority: null, extensions: [] } }],
+      },
+    },
+  });
+  const drift = res.result.structuredContent.drift;
+  assert.equal(drift.unknownCount, 1);
+  assert.equal(drift.checkedCount, 0);
+  assert.match(drift.verdict, /drift unknown/);
+});
+
+test("authority_drift refuses oversized or malformed rows before computing", async () => {
+  // Breakage caught: unbounded caller arrays turning an offline tool
+  // into a memory sink on the shared demo server.
+  const many = Array.from({ length: 101 }, (_, i) => ({ mint: `M${i}`, chain: null }));
+  for (const args of [
+    { before: many, after: [] },
+    { before: [{ chain: null }], after: [] },
+    { before: "nope", after: [] },
+    { before: [{ mint: "MintA", chain: { mintAuthority: 7 } }], after: [] },
+  ]) {
+    const res = await handleMcpMessage({
+      jsonrpc: "2.0", id: 11, method: "tools/call",
+      params: { name: "authority_drift", arguments: args },
+    });
+    assert.equal(res.result.isError, true);
+  }
 });
