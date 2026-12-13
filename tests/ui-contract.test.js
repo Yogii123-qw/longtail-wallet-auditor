@@ -98,3 +98,11 @@ test("brand header shows the project logo image beside the name", () => {
   assert.match(css, /\.brand-logo \{ width: 32px; height: 32px;/);
   assert.match(css, /\.brand-logo \{ width: 28px; height: 28px; \}/);
 });
+
+test("token card surfaces CoinGecko market cap and pool reserve", () => {
+  // Damage caught: market_cap_usd and total_reserve_in_usd are fetched
+  // from CoinGecko and feed exit stress, but a judge reading the card
+  // or the CSV never saw either figure, so paid-for data stayed hidden.
+  assert.match(app, /metric\("Market cap USD", fmt\(token\.marketCapUsd, 0\)\)/);
+  assert.match(app, /metric\("Pool reserve USD", fmt\(token\.reserveUsd, 0\)\)/);
+});

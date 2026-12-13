@@ -265,6 +265,8 @@ function renderTokens() {
         ${metric("Price USD", fmt(token.priceUsd, 8))}
         ${metric("24h change %", fmt(token.change24hPercent, 2))}
         ${metric("24h volume USD", fmt(token.volume24hUsd, 0))}
+        ${metric("Market cap USD", fmt(token.marketCapUsd, 0))}
+        ${metric("Pool reserve USD", fmt(token.reserveUsd, 0))}
         ${metric("GT score", fmt(token.gtScore, 1))}
         ${metric("Holders", fmt(token.holderCount, 0))}
         ${metric("Top 10 holders %", fmt(token.top10Percent, 2))}
