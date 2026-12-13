@@ -73,7 +73,7 @@ export const MCP_TOOLS = [
     name: "authority_drift",
     annotations: OFFLINE,
     description:
-      "Compare token rows from two audits of the same wallet, offline. Flags mint or freeze authority added, changed, or revoked, new Token-2022 control extensions, and top-10 concentration surges. Missing chain data counts as unknown, never as clean. Duplicate mints on either side are refused, never double counted. No network call.",
+      "Compare token rows from two audits of the same wallet, offline. Flags mint or freeze authority added, changed, or revoked, new Token-2022 control extensions, and top-10 concentration surges. Missing chain data counts as unknown, never as clean. Duplicate mints on either side are refused, never double counted, and a top10Hhi outside 0 to 10000 is refused rather than read as a surge. No network call.",
     inputSchema: {
       type: "object",
       properties: {
@@ -150,18 +150,34 @@ async function callTool(name, args, audit) {
         seen.add(row.mint);
         const chain = row.chain ?? null;
         if (chain !== null && (typeof chain !== "object" || Array.isArray(chain))) return null;
+        // Parity with check_first: free text cannot forge lines in an
+        // agent transcript. The symbol is cleaned the same way, while
+        // an authority or extension name carrying control characters
+        // is refused, because cleaning it could merge two distinct
+        // addresses into one.
+        const hasControl = (v) => /[\u0000-\u001f\u007f]/.test(v);
         const ext = chain?.extensions ?? [];
-        if (!Array.isArray(ext) || ext.length > 32 || ext.some((e) => typeof e !== "string" || e.length > 64)) return null;
-        const auth = (v) => (v == null ? null : typeof v === "string" && v.length <= 64 ? v : undefined);
+        if (!Array.isArray(ext) || ext.length > 32 || ext.some((e) => typeof e !== "string" || e.length > 64 || hasControl(e))) return null;
+        const auth = (v) =>
+          v == null ? null : typeof v === "string" && v.length <= 64 && !hasControl(v) ? v : undefined;
         const mintAuthority = auth(chain?.mintAuthority);
         const freezeAuthority = auth(chain?.freezeAuthority);
         if (mintAuthority === undefined || freezeAuthority === undefined) return null;
+        // A present top10Hhi must be a measured HHI, 0 to 10000, the
+        // same range check_first enforces. An absent one stays
+        // unknown, but an impossible one is refused instead of
+        // reading as a concentration surge.
         const hhi = row.concentration?.top10Hhi;
+        if (hhi != null && (typeof hhi !== "number" || !Number.isFinite(hhi) || hhi < 0 || hhi > 10000)) return null;
+        const symbol =
+          typeof row.symbol === "string"
+            ? row.symbol.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 32) || null
+            : null;
         out.push({
           mint: row.mint,
-          symbol: typeof row.symbol === "string" ? row.symbol.slice(0, 32) : null,
+          symbol,
           chain: chain === null ? null : { mintAuthority, freezeAuthority, extensions: ext },
-          concentration: typeof hhi === "number" && Number.isFinite(hhi) ? { top10Hhi: hhi } : null,
+          concentration: hhi == null ? null : { top10Hhi: hhi },
         });
       }
       return out;

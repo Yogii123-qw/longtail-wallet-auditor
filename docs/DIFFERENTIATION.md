@@ -17,7 +17,7 @@ of guessing.
 | Change over time | Snapshot import with diff, change alerts, authority and concentration drift | Not verified | Not verified |
 | Exports | Ranked CSV with formula injection guard, memo with holder cliff section, JSON snapshot, evidence manifest | Not verified | Not verified |
 | MCP for AI agents | Live HTTP route POST /api/mcp plus stdio server in the repo, six read-only tools including offline authority_drift between two audits and check_first triage from one audit, honest read-only annotations, key from environment only | Yes, live, with MCP | Not verified |
-| Mechanical check | 228 local tests, no key needed for the suite | Not verified | Not verified |
+| Mechanical check | 230 local tests, no key needed for the suite | Not verified | Not verified |
 | Cost to run | Zero, no dependencies to install, Node.js 18 or newer | Not verified | Not verified |
 
 The claim is narrow. This entry does not claim to be superior to a
