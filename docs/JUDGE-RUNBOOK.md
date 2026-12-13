@@ -40,6 +40,13 @@ Public repo: https://github.com/Yogii123-qw/longtail-wallet-auditor
    time, and SHA-256 hash, the drift, exit-liquidity stress, and
    groundedness panels are present, and a previous snapshot can be
    imported for diffing.
+7. Check the holder cliff. Pass: the summary card shows the holder
+   cliff aggregate with flagged and unknown counts and its unit,
+   one token card shows market cap, pool reserve, and top ten value
+   against pool reserve or an honest not available, and the
+   downloaded memo contains the holder cliff section and the
+   aggregate line naming the worst token. Fail: any missing figure
+   reads as zero.
 
 If an audit times out, the page says so by name and produces no
 result. Retry once with a wallet that holds fewer tokens and note

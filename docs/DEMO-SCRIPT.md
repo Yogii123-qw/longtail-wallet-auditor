@@ -36,26 +36,33 @@ score. And this authority state was read directly from the Solana mint
 account, not from a price feed. Where CoinGecko and the chain disagree,
 the card flags it instead of picking a side."
 
-## 1:20 to 1:55, grounded numbers
+## 1:20 to 1:50, grounded numbers and holder cliff
 
-Screen: expand the evidence section on the same card.
+Screen: expand the evidence section on the highest risk card, then
+scroll to the Holder cliff aggregate panel.
 Say: "Every figure traces to a response. Endpoint, fetch time in UTC,
-and a SHA-256 hash of the upstream data. The score weights are fixed in
-the code and published in the README. Missing data lowers coverage. It
-is never replaced with a guess, and a token with too little data is
-reported as not scored."
+and a SHA-256 hash of the upstream data. Missing data lowers
+coverage. It is never replaced with a guess. This panel is the holder
+cliff. It puts the dollar value the top ten holders control next to
+the pool reserve that would have to absorb a coordinated exit, per
+token and summed across the wallet. Flagged tokens are flagged,
+unknown tokens are unknown because a figure was missing, and unknown
+is shown as unknown, never as zero. It is a comparison of two
+measured figures, not an exit simulation."
 
-## 1:55 to 2:25, memo and change over time
+## 1:50 to 2:25, memo and change over time
 
 Screen: download the evidence manifest, import it back in the Verify
 an evidence manifest panel on the same page, show the intact verdict,
 then import the earlier snapshot and show the alerts.
 Say: "The whole evidence trail folds into one Merkle root. Anyone can
 verify the downloaded manifest right here in the page, no upload and
-no API key, and the verdict names any mismatch. One click copies a short audit receipt, bands, verdicts, check-first queue, and the evidence Merkle root, ready to paste into notes. Print report opens the evidence sections and prints a clean paper or PDF record without the input panels. The audit also exports a memo, a ranked CSV for spreadsheet triage, and a JSON snapshot. Run
-it again later with the snapshot imported, and fixed rules flag what
-changed: authority switched on, score worsened, holders left,
-concentration rose. Nothing is stored on the server."
+no API key, and the verdict names any mismatch. One click copies a
+short audit receipt with bands, verdicts, the check-first queue, and
+the evidence Merkle root. Print report opens the evidence sections
+for a clean paper or PDF record. Run it again later with the snapshot
+imported, and fixed rules flag what changed. Nothing is stored on
+the server."
 
 ## 2:25 to 2:40, limits and close
 

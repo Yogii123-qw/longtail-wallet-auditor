@@ -122,7 +122,8 @@ src/base58.js        Base58 decode and Solana address validation
 src/cache.js         TTL cache
 public/              Browser interface, no build step (filter.js holds the tested token filter and sort, verify.js the tested in-page manifest verifier)
 tests/               Node test runner suites
-docs/                Architecture notes, demo script, and judge runbook
+docs/                Architecture notes, demo script, judge runbook,
+                     holder cliff method, and differentiation evidence
 ```
 
 ## Why each score
@@ -136,6 +137,19 @@ Importing a previous snapshot also runs a drift check that the score alone canno
 ## Exit-liquidity stress
 
 A good risk score does not mean a position can be sold. The auditor also compares each position with the pool that would have to absorb it: value against total reserve from CoinGecko onchain data, and orderly-exit days at 10 percent of 24h volume. A position over a fifth of its pool is critical, over 5 percent is high, and a position with no recorded volume has no visible exit market. The wallet summary reports trapped value and its share of priced value. Tokens without value or reserve data are counted unknown and never shown as easy exits. Exit stress sits beside the risk score and does not change its fixed weights.
+
+## Holder cliff
+
+Holder cliff. Each token card also shows the dollar value the top
+ten holders control next to the pool reserve that would have to
+absorb a coordinated exit, with market cap and pool reserve in USD,
+or not available when CoinGecko returns no figure. The summary card
+and the memo aggregate this to wallet level: measured and unknown
+counts, band counts, total top ten value against summed pool
+reserve, the aggregate multiple, and the worst token. With no
+measured token the aggregate reads not available, never zero risk.
+Full method and limits: docs/HOLDER-CLIFF.md. How this entry
+differs, with checkable evidence: docs/DIFFERENTIATION.md.
 
 ## Groundedness check
 
