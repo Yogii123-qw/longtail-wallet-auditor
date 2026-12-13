@@ -10,6 +10,7 @@ import { holderCliff, exitStress } from "./exit.js";
 import { verifyEvidenceManifest } from "./manifest.js";
 import { isValidSolanaAddress } from "./base58.js";
 import { authorityDrift } from "./drift.js";
+import { groundedness } from "./grounded.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
 export const MCP_MAX_LINE_BYTES = 256 * 1024;
@@ -109,6 +110,22 @@ export const MCP_TOOLS = [
         tokens: { type: "array", maxItems: 100, items: { type: "object" } },
       },
       required: ["tokens"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "verify_groundedness",
+    annotations: OFFLINE,
+    description:
+      "Verify offline that every figure in token rows from one audit traces to hashed evidence: a CoinGecko or GeckoTerminal record and a Solana record per token, valid SHA-256, 2xx status, and freshness against an explicit referenceTimeMs, which is required so stale evidence cannot pass by omission. Source names must open the record, so a spoofed substring source does not count. Duplicate mints, negative valueUsd, and control characters are refused. Missing evidence is ungrounded, never guessed. No network call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tokens: { type: "array", maxItems: 100, items: { type: "object" } },
+        referenceTimeMs: { type: "number", exclusiveMinimum: 0 },
+        maxAgeMs: { type: "number", minimum: 1000, maximum: 86400000 },
+      },
+      required: ["tokens", "referenceTimeMs"],
       additionalProperties: false,
     },
   },
@@ -333,6 +350,63 @@ async function callTool(name, args, audit) {
       unit: "USD",
       participationRate: 0.1,
       note: "Position size against pool reserve and days to exit at 10 percent of daily volume. Missing data is counted unknown, never estimated. Not trade advice.",
+    });
+  }
+  if (name === "verify_groundedness") {
+    // Freshness needs an explicit reference time: without one the
+    // engine skips the stale check and old evidence could read as
+    // fully grounded, so the argument is required and bounded.
+    const ref = args.referenceTimeMs;
+    const maxAge = args.maxAgeMs ?? 15 * 60 * 1000;
+    if (typeof ref !== "number" || !Number.isFinite(ref) || ref <= 0) {
+      return toolError("referenceTimeMs must be a positive epoch millisecond number");
+    }
+    if (typeof maxAge !== "number" || !Number.isFinite(maxAge) || maxAge < 1000 || maxAge > 86400000) {
+      return toolError("maxAgeMs must be between 1000 and 86400000");
+    }
+    if (!Array.isArray(args.tokens) || args.tokens.length > 100) {
+      return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+    }
+    const clean = [];
+    const seen = new Set();
+    const hasControl = (v) => /[\u0000-\u001f\u007f]/.test(v);
+    for (const row of args.tokens) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+      if (typeof row.mint !== "string" || !row.mint || row.mint.length > 64 || hasControl(row.mint)) return toolError("tokens must be an array of at most 100 token rows, each with a mint string");
+      if (seen.has(row.mint)) return toolError("tokens must contain one row per mint, duplicate mint refused");
+      seen.add(row.mint);
+      const valueUsd = row.valueUsd ?? null;
+      if (valueUsd !== null && (typeof valueUsd !== "number" || !Number.isFinite(valueUsd) || valueUsd < 0 || valueUsd > Number.MAX_SAFE_INTEGER)) {
+        return toolError("token valueUsd must be a non-negative USD figure or null");
+      }
+      const rawEvidence = row.evidence ?? [];
+      if (!Array.isArray(rawEvidence) || rawEvidence.length > 32) {
+        return toolError("token evidence must be an array of at most 32 records");
+      }
+      const evidence = [];
+      for (const rec of rawEvidence) {
+        if (!rec || typeof rec !== "object" || Array.isArray(rec)) return toolError("token evidence records must be objects");
+        const text = (v, max) => (v == null ? "" : typeof v === "string" && v.length <= max && !hasControl(v) ? v : undefined);
+        const source = text(rec.source, 80);
+        const endpoint = text(rec.endpoint, 300);
+        const fetchedAt = text(rec.fetchedAt, 40);
+        const sha256 = text(rec.sha256, 128);
+        if ([source, endpoint, fetchedAt, sha256].includes(undefined)) {
+          return toolError("evidence source, endpoint, fetchedAt, and sha256 must be bounded strings without control characters");
+        }
+        const status = rec.status ?? null;
+        if (status !== null && (typeof status !== "number" || !Number.isFinite(status))) {
+          return toolError("evidence status must be a number or null");
+        }
+        evidence.push({ source, endpoint, fetchedAt, sha256, status, cached: rec.cached === true });
+      }
+      clean.push({ mint: row.mint, valueUsd, evidence });
+    }
+    return toolResult({
+      groundedness: groundedness(clean, { referenceTimeMs: ref, maxAgeMs: maxAge }),
+      offline: true,
+      unit: "USD",
+      note: "Evidence trace check only. A grounded figure traces to hashed upstream responses; it is not a safety guarantee and not trade advice.",
     });
   }
   if (name === "audit_wallet") {

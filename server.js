@@ -49,6 +49,7 @@ export const FEATURES = [
   "mcp-server",
   "mcp-http",
   "mcp-exit-stress",
+  "mcp-verify-groundedness",
 ];
 
 const auditHits = new Map();

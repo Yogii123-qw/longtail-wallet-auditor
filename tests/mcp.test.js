@@ -7,7 +7,7 @@ import { handleMcpLine, handleMcpMessage, MCP_TOOLS } from "../src/mcp.js";
 // Each test names the breakage it catches. Expectations are derived by
 // hand from the JSON-RPC and MCP shapes, not from the code under test.
 
-test("initialize names the server and protocol, tools/list exposes seven read-only tools", async () => {
+test("initialize names the server and protocol, tools/list exposes eight read-only tools", async () => {
   // Breakage caught: an MCP client cannot discover any tool.
   const init = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
   assert.equal(init.result.serverInfo.name, "longtail-wallet-auditor");
@@ -15,7 +15,7 @@ test("initialize names the server and protocol, tools/list exposes seven read-on
   const list = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   assert.deepEqual(
     list.result.tools.map((t) => t.name),
-    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift", "check_first", "exit_stress"],
+    ["audit_wallet", "explain_scoring", "holder_cliff", "verify_manifest", "authority_drift", "check_first", "exit_stress", "verify_groundedness"],
   );
   for (const tool of MCP_TOOLS) {
     assert.equal(tool.inputSchema.additionalProperties, false);
@@ -96,7 +96,7 @@ test("stdio server answers initialize and tools/list over real pipes", async () 
   assert.equal(code, 0);
   const lines = out.trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(lines.length, 2);
-  assert.equal(lines[1].result.tools.length, 7);
+  assert.equal(lines[1].result.tools.length, 8);
 });
 
 test("every MCP tool declares honest read-only annotations", async () => {
@@ -230,7 +230,7 @@ test("README names every MCP tool the server lists", () => {
   // Breakage caught: judge-facing docs drifting behind the tool list,
   // as when the README said four tools after the fifth shipped.
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-  assert.match(readme, /Seven read-only tools/);
+  assert.match(readme, /Eight read-only tools/);
   for (const tool of MCP_TOOLS) assert.ok(readme.includes(tool.name), tool.name);
 });
 
@@ -425,4 +425,84 @@ test("offline row tools refuse control characters in mint and authority", async 
     params: { name: "authority_drift", arguments: { before: [row], after: [row] } },
   });
   assert.equal(drift.result.isError, true);
+});
+
+const REF_MS = Date.parse("2026-12-13T06:00:00Z");
+const CG_EV = { source: "CoinGecko API", endpoint: "/onchain/networks/solana/tokens/x", fetchedAt: "2026-12-13T05:59:00Z", status: 200, sha256: "a".repeat(64), cached: false };
+const RPC_EV = { source: "Solana RPC (api.mainnet-beta.solana.com)", endpoint: "getAccountInfo", fetchedAt: "2026-12-13T05:59:30Z", status: 200, sha256: "b".repeat(64), cached: false };
+
+test("verify_groundedness weights grounded value by hand and names the ungrounded row", async () => {
+  // By hand: MintA 100 USD with both records grounded, MintB 300 USD
+  // with no evidence critical. Grounded share 1 of 2 tokens, grounded
+  // value 100 of 400 USD priced, share 0.25.
+  const res = await handleMcpMessage({
+    jsonrpc: "2.0", id: 26, method: "tools/call",
+    params: { name: "verify_groundedness", arguments: { referenceTimeMs: REF_MS, tokens: [
+      { mint: "MintA", valueUsd: 100, evidence: [CG_EV, RPC_EV] },
+      { mint: "MintB", valueUsd: 300, evidence: [] },
+    ] } },
+  });
+  assert.equal(res.result.isError, false);
+  const g = res.result.structuredContent.groundedness;
+  assert.equal(g.grounded, 1);
+  assert.equal(g.ungrounded, 1);
+  assert.equal(g.groundedShare, 0.5);
+  assert.equal(g.groundedValueShare, 0.25);
+  assert.equal(g.pricedValueUsd, 400);
+  assert.equal(g.counts.critical, 1);
+  assert.match(g.verdict, /ungrounded figures/);
+});
+
+test("verify_groundedness refuses spoofed source, stale-by-omission, and impossible rows", async () => {
+  // Breakage caught: "notcoingecko-evil" passing the old substring
+  // source test, a missing referenceTimeMs skipping the stale check,
+  // duplicate mints double counting grounded value, a negative
+  // valueUsd shrinking the priced denominator, control characters
+  // forging transcript lines through an evidence endpoint.
+  const spoof = await handleMcpMessage({
+    jsonrpc: "2.0", id: 27, method: "tools/call",
+    params: { name: "verify_groundedness", arguments: { referenceTimeMs: REF_MS, tokens: [
+      { mint: "MintA", valueUsd: 100, evidence: [{ ...CG_EV, source: "notcoingecko-evil" }, { ...RPC_EV, source: "evil solana mirror" }] },
+    ] } },
+  });
+  assert.equal(spoof.result.isError, false);
+  assert.equal(spoof.result.structuredContent.groundedness.grounded, 0);
+  const codes = spoof.result.structuredContent.groundedness.findings.map((f) => f.code);
+  assert.ok(codes.includes("no-coingecko-evidence"));
+  assert.ok(codes.includes("no-solana-evidence"));
+  for (const args of [
+    { tokens: [{ mint: "MintA", valueUsd: 100, evidence: [CG_EV, RPC_EV] }] },
+    { referenceTimeMs: REF_MS, maxAgeMs: 0, tokens: [] },
+    { referenceTimeMs: REF_MS, maxAgeMs: 86400001, tokens: [] },
+    { referenceTimeMs: REF_MS, tokens: [{ mint: "MintA", valueUsd: -5, evidence: [] }] },
+    { referenceTimeMs: REF_MS, tokens: [
+      { mint: "MintA", valueUsd: 1, evidence: [] },
+      { mint: "MintA", valueUsd: 2, evidence: [] },
+    ] },
+    { referenceTimeMs: REF_MS, tokens: [{ mint: "MintA", valueUsd: 1, evidence: [{ ...CG_EV, endpoint: "/x\nforged" }] }] },
+    { referenceTimeMs: REF_MS, tokens: [{ mint: "MintA\nforged", valueUsd: 1, evidence: [] }] },
+  ]) {
+    const res = await handleMcpMessage({
+      jsonrpc: "2.0", id: 28, method: "tools/call",
+      params: { name: "verify_groundedness", arguments: args },
+    });
+    assert.equal(res.result.isError, true, JSON.stringify(args).slice(0, 80));
+  }
+});
+
+test("verify_groundedness flags stale evidence against the explicit reference time", async () => {
+  // By hand: fetched 05:00, reference 06:00, default window 15
+  // minutes, so the CoinGecko record is stale watch, token stays
+  // grounded, verdict carries the freshness warning.
+  const res = await handleMcpMessage({
+    jsonrpc: "2.0", id: 29, method: "tools/call",
+    params: { name: "verify_groundedness", arguments: { referenceTimeMs: REF_MS, tokens: [
+      { mint: "MintA", valueUsd: 100, evidence: [{ ...CG_EV, fetchedAt: "2026-12-13T05:00:00Z" }, RPC_EV] },
+    ] } },
+  });
+  const g = res.result.structuredContent.groundedness;
+  assert.equal(g.grounded, 1);
+  assert.equal(g.counts.watch, 1);
+  assert.equal(g.findings[0].code, "stale-evidence");
+  assert.match(g.verdict, /freshness warnings/);
 });

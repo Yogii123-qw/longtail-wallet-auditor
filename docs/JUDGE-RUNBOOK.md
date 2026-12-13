@@ -72,7 +72,7 @@ to install.
 
 1. Clone the public repo and enter the project folder.
 2. Run the test suite: npm test
-   Pass: 233 tests, 233 pass, 0 fail. Run it a second time. Pass: the
+   Pass: 236 tests, 236 pass, 0 fail. Run it a second time. Pass: the
    same result, which is the determinism check.
 3. Set COINGECKO_API_KEY in your shell environment, then start the
    server: npm start
@@ -80,9 +80,9 @@ to install.
    and coingeckoConnected true, and one wallet audit completes with
    the same ranked output shape as the live demo.
 4. MCP check on the live demo, no clone needed: POST one JSON-RPC
-   message to /api/mcp with method tools/list. Pass: seven tools are
+   message to /api/mcp with method tools/list. Pass: eight tools are
    listed, audit_wallet, explain_scoring, holder_cliff,
-   verify_manifest, authority_drift, check_first, and exit_stress, and no tool asks for a key, a wallet connection,
+   verify_manifest, authority_drift, check_first, exit_stress, and verify_groundedness, and no tool asks for a key, a wallet connection,
    or a signature. A tools/call for holder_cliff with top10Percent
    50, marketCapUsd 1000000, and reserveUsd 100000 returns a 5x
    multiple in the high band. A tools/call for authority_drift with
@@ -95,7 +95,12 @@ to install.
    exit_stress with one token row worth 50000 USD against a 100000 USD
    reserve and zero 24 hour volume returns that position critical at
    exit ratio 0.5 with noVolume true and no fake day count, computed
-   offline. Every tool declares
+   offline. A tools/call for verify_groundedness with one token
+   worth 100 USD carrying CoinGecko and Solana evidence records
+   and one token worth 300 USD with no evidence, at an explicit
+   referenceTimeMs, returns grounded value share 0.25 with one
+   critical no-evidence finding, and the same call without
+   referenceTimeMs is refused instead of skipping the stale check. Every tool declares
    readOnlyHint true and destructiveHint false; audit_wallet alone
    declares idempotentHint false and openWorldHint true, because it
    reads live data. The same tools run over stdio from a

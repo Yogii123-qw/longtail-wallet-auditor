@@ -7,13 +7,16 @@
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
 const SEVERITY_ORDER = { critical: 0, high: 1, watch: 2, info: 3 };
 
+// Source names are anchored at the start: real records read
+// "CoinGecko API" and "Solana RPC (host)". A substring test would let
+// a spoofed source such as "notcoingecko-evil" pass as CoinGecko
+// evidence, so the provider name must open the string.
 function isCoinGeckoSource(source) {
-  const s = String(source ?? "").toLowerCase();
-  return s.includes("coingecko") || s.includes("geckoterminal");
+  return /^(coingecko|geckoterminal)([\s(:/-]|$)/.test(String(source ?? "").trim().toLowerCase());
 }
 
 function isSolanaSource(source) {
-  return String(source ?? "").toLowerCase().includes("solana");
+  return /^solana([\s(:/-]|$)/.test(String(source ?? "").trim().toLowerCase());
 }
 
 export function groundedness(tokens, options = {}) {
