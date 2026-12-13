@@ -88,3 +88,13 @@ test("form error, theme state, and progress are announced without flooding", () 
   assert.match(html, /id="progressText" role="status"/);
   assert.match(html, /id="progressElapsed" aria-hidden="true"/);
 });
+
+test("brand header shows the project logo image beside the name", () => {
+  // Damage caught: the judge runbook promises the project logo at the
+  // top of the page, so a header with only a generic inline mark makes
+  // that pass check false even when /logo.png itself serves.
+  assert.match(html, /<img class="brand-logo" src="\/logo-mark\.png" alt="" width="32" height="32">/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.brand-logo \{ width: 32px; height: 32px;/);
+  assert.match(css, /\.brand-logo \{ width: 28px; height: 28px; \}/);
+});

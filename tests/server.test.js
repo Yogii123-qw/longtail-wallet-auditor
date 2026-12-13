@@ -145,3 +145,27 @@ test("security headers ride on every response", async () => {
   assert.match(res.headers["content-security-policy"], /frame-ancestors 'none'/);
   assert.match(res.headers["content-security-policy"], /object-src 'none'/);
 });
+
+test("judge-facing static assets serve with their content types", async () => {
+  // Damage caught: a redeploy that drops a bundled public asset leaves
+  // the logo, share image, manifest, or a page script at 404 while the
+  // health check still reads ok, so each asset is checked by name.
+  const assets = [
+    ["/logo.png", "image/png"],
+    ["/logo-mark.png", "image/png"],
+    ["/og.png", "image/png"],
+    ["/site.webmanifest", "application/manifest+json"],
+    ["/styles.css", "text/css; charset=utf-8"],
+    ["/filter.js", "text/javascript; charset=utf-8"],
+    ["/errors.js", "text/javascript; charset=utf-8"],
+    ["/freshness.js", "text/javascript; charset=utf-8"],
+    ["/verify.js", "text/javascript; charset=utf-8"],
+    ["/app.js", "text/javascript; charset=utf-8"],
+  ];
+  for (const [url, contentType] of assets) {
+    const res = await call({ url });
+    assert.equal(res.status, 200, url);
+    assert.equal(res.headers["content-type"], contentType, url);
+    assert.ok(Number(res.headers["content-length"]) > 0, url);
+  }
+});
