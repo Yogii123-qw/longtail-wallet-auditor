@@ -125,6 +125,19 @@ export async function handler(req, res) {
 
   try {
     const headOnly = req.method === "HEAD";
+    // A wrong method on a known route is a 405 naming the allowed
+    // methods, never a static-file 404 that reads as a missing route.
+    const methodNotAllowed = (allow) => {
+      sendJson(res, 405, { ok: false, code: "method_not_allowed", error: "Method not allowed" }, headOnly, { allow });
+    };
+    if (url.pathname === "/api/health" && req.method !== "GET" && !headOnly) {
+      methodNotAllowed("GET, HEAD");
+      return;
+    }
+    if (url.pathname === "/api/audit" && req.method !== "POST") {
+      methodNotAllowed("POST");
+      return;
+    }
     if (url.pathname === "/api/health" && (req.method === "GET" || headOnly)) {
       sendJson(res, 200, {
         ok: true,
@@ -140,6 +153,14 @@ export async function handler(req, res) {
     }
 
     if (url.pathname === "/api/audit" && req.method === "POST") {
+      // Only a JSON body is an audit request. Refusing other media
+      // types before the rate bucket keeps simple-request junk from
+      // burning a visitor quota and from reaching the JSON parser.
+      const mediaType = String(req.headers?.["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+      if (mediaType !== "application/json") {
+        sendJson(res, 415, { ok: false, code: "unsupported_media_type", error: "Audit requests must send application/json." });
+        return;
+      }
       const retryAfterSec = rateLimited(clientKey(req));
       if (retryAfterSec !== null) {
         sendJson(res, 429, { ok: false, code: "rate_limited", error: "Too many audits from this address. Try again later." }, false, { "retry-after": String(retryAfterSec) });
@@ -185,7 +206,7 @@ export async function handler(req, res) {
     }
 
     if (req.method !== "GET" && !headOnly) {
-      sendJson(res, 405, { ok: false, error: "Method not allowed" });
+      methodNotAllowed("GET, HEAD");
       return;
     }
 

@@ -10,10 +10,15 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 function fakeReq({ url = "/", method = "GET", headers = {}, body = null, ip = "203.0.113.1" } = {}) {
   const chunks = body === null ? [] : [Buffer.from(body)];
+  // The real client posts application/json. Tests override the header
+  // explicitly when they mean to send something else.
+  const merged = method === "POST" && body !== null
+    ? { "content-type": "application/json", ...headers }
+    : headers;
   return {
     url,
     method,
-    headers,
+    headers: merged,
     socket: { remoteAddress: ip },
     async *[Symbol.asyncIterator]() {
       for (const chunk of chunks) yield chunk;
@@ -227,4 +232,53 @@ test("static cache policy is honest for unhashed assets", async () => {
   }
   const health = await call({ url: "/api/health" });
   assert.equal(health.headers["cache-control"], "no-store");
+});
+
+test("wrong method on a known route is 405 with Allow, not a static 404", async () => {
+  // Damage caught: GET or HEAD on /api/audit used to fall through to
+  // the static file handler and read as a missing route, and every
+  // 405 omitted the Allow header a client needs to correct itself.
+  const auditGet = await call({ url: "/api/audit" });
+  assert.equal(auditGet.status, 405);
+  assert.equal(auditGet.headers.allow, "POST");
+  assert.equal(JSON.parse(auditGet.body).code, "method_not_allowed");
+  const auditHead = await call({ url: "/api/audit", method: "HEAD" });
+  assert.equal(auditHead.status, 405);
+  assert.equal(auditHead.headers.allow, "POST");
+  assert.equal(auditHead.body, "");
+  const healthPost = await call({ url: "/api/health", method: "POST", body: "{}" });
+  assert.equal(healthPost.status, 405);
+  assert.equal(healthPost.headers.allow, "GET, HEAD");
+  const rootPut = await call({ url: "/", method: "PUT", body: "{}" });
+  assert.equal(rootPut.status, 405);
+  assert.equal(rootPut.headers.allow, "GET, HEAD");
+});
+
+test("audit refuses a non-JSON media type with 415 before parsing", async () => {
+  // Damage caught: a text/plain simple request carrying JSON used to
+  // reach the parser and the rate bucket as if it were the real
+  // client, so junk traffic could burn a visitor quota.
+  const plain = await call({
+    url: "/api/audit",
+    method: "POST",
+    body: JSON.stringify({ address: "not-a-wallet" }),
+    headers: { "content-type": "text/plain", "x-forwarded-for": "198.51.100.60" },
+  });
+  assert.equal(plain.status, 415);
+  assert.equal(JSON.parse(plain.body).code, "unsupported_media_type");
+  const missing = await call({
+    url: "/api/audit",
+    method: "POST",
+    body: JSON.stringify({ address: "not-a-wallet" }),
+    headers: { "content-type": "", "x-forwarded-for": "198.51.100.61" },
+  });
+  assert.equal(missing.status, 415);
+  const charset = await call({
+    url: "/api/audit",
+    method: "POST",
+    body: JSON.stringify({ address: "not-a-wallet" }),
+    headers: { "content-type": "Application/JSON; charset=utf-8", "x-forwarded-for": "198.51.100.62" },
+  });
+  assert.equal(charset.status, 400);
+  assert.equal(JSON.parse(charset.body).code, "invalid_address");
 });
