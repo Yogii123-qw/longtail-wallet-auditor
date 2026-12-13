@@ -85,6 +85,24 @@
       <h3>Tokens ranked by risk</h3>
       <span class="attribution">On-chain data powered by <a href="https://www.geckoterminal.com" rel="noopener" target="_blank">GeckoTerminal</a> via the <a href="https://www.coingecko.com/en/api" rel="noopener" target="_blank">CoinGecko</a> API. Data powered by CoinGecko.</span>
     </div>
+    <div class="filter-row">
+      <div>
+        <label for="bandFilter">Risk band</label>
+        <select id="bandFilter">
+          <option value="All">All bands</option>
+          <option value="Severe">Severe</option>
+          <option value="High">High</option>
+          <option value="Moderate">Moderate</option>
+          <option value="Lower">Lower</option>
+          <option value="Not scored">Not scored</option>
+        </select>
+      </div>
+      <div class="filter-search">
+        <label for="tokenSearch">Search symbol, name, or mint</label>
+        <input id="tokenSearch" type="text" autocomplete="off" spellcheck="false" placeholder="Filter the ranked list">
+      </div>
+      <p id="filterCount" class="hint" role="status"></p>
+    </div>
     <div id="tokenList" class="token-list"></div>
   </section>
 
@@ -99,6 +117,7 @@
   <p>Read-only agent. It never connects a wallet, signs, or moves funds. On-chain data powered by <a href="https://www.geckoterminal.com" rel="noopener" target="_blank">GeckoTerminal</a> via the <a href="https://www.coingecko.com/en/api" rel="noopener" target="_blank">CoinGecko</a> API. Data powered by CoinGecko. Chain reads via Solana RPC.</p>
 </footer>
 
+<script src="/filter.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

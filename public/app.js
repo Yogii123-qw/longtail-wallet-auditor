@@ -140,14 +140,32 @@ function renderResult(result) {
     $("diffPanel").innerHTML = "";
   }
 
+  renderTokens();
+}
+
+function renderTokens() {
+  const result = lastResult;
+  if (!result) return;
+  const visible = window.TokenFilter.filterTokens(result.tokens, {
+    band: $("bandFilter").value,
+    query: $("tokenSearch").value,
+  });
+  $("filterCount").textContent =
+    `Showing ${visible.length} of ${result.tokens.length} audited tokens.`;
   if (result.tokens.length === 0) {
     $("tokenList").innerHTML =
       '<div class="empty-state">No nonzero token balances were found for this wallet. ' +
       "The SOL balance and token account counts above come straight from Solana RPC.</div>";
     return;
   }
+  if (visible.length === 0) {
+    $("tokenList").innerHTML =
+      '<div class="empty-state">No audited tokens match this filter. ' +
+      "Clear the search or choose All bands to see the full ranked list.</div>";
+    return;
+  }
 
-  $("tokenList").innerHTML = result.tokens.map((token) => {
+  $("tokenList").innerHTML = visible.map((token) => {
     const title = token.symbol
       ? `${token.symbol}${token.name ? `, ${token.name}` : ""}`
       : "Unknown symbol";
@@ -204,6 +222,9 @@ function renderResult(result) {
     </article>`;
   }).join("");
 }
+
+$("bandFilter").addEventListener("change", renderTokens);
+$("tokenSearch").addEventListener("input", renderTokens);
 
 $("auditForm").addEventListener("submit", async (event) => {
   event.preventDefault();

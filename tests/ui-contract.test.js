@@ -28,3 +28,12 @@ test("csv download button exports the ranked token file", () => {
   assert.match(app, /wallet-audit-tokens\.csv/);
   assert.match(app, /lastResult\.csv/);
 });
+
+test("risk band filter and token search controls are wired", () => {
+  assert.match(html, /id="bandFilter"/);
+  assert.match(html, /id="tokenSearch"/);
+  assert.match(html, /id="filterCount"[^>]*role="status"/);
+  assert.match(html, /src="\/filter\.js"[\s\S]*src="\/app\.js"/);
+  assert.match(app, /TokenFilter\.filterTokens/);
+  assert.match(app, /No audited tokens match this filter/);
+});

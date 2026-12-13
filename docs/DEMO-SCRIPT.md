@@ -25,8 +25,8 @@ tokens. Anything skipped by the cap is counted on screen, not hidden."
 
 ## 0:45 to 1:20, the ranked result
 
-Screen: summary row, then the highest risk token card.
-Say: "Here is the result, ranked by risk. This token scores [score] out
+Screen: summary row, set the risk band filter to Severe, then the highest risk token card.
+Say: "Here is the result, ranked by risk. I filter to the Severe band and the count line shows how many of the audited tokens remain. This token scores [score] out
 of one hundred, with [coverage] percent data coverage. Top ten holders
 control [percent] percent, and the largest holder alone holds [largest]
 percent. The partial top-ten HHI is [hhi], so the shape of the
