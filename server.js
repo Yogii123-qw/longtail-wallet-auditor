@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSolanaClient, DEFAULT_RPC_URL } from "./src/solana.js";
 import { createCoinGeckoClient, DEFAULT_API_BASE, DEFAULT_KEY_HEADER } from "./src/coingecko.js";
@@ -25,24 +25,58 @@ const MIME = {
   ".svg": "image/svg+xml",
 };
 
+export const FEATURES = [
+  "risk-score",
+  "evidence-manifest",
+  "in-page-verify",
+  "csv-export",
+  "snapshot-diff",
+  "drift-exit-grounded",
+];
+
 const auditHits = new Map();
+const RATE_LIMIT = 30;
+const RATE_WINDOW_MS = 60 * 60 * 1000;
+const RATE_MAX_KEYS = 10000;
+
+// Behind the Vercel proxy every judge would otherwise share the proxy
+// socket address and one 30 per hour bucket. The platform sets
+// x-forwarded-for, so the first hop is the visitor. Locally the header
+// is only a rate-limit key, never an identity or an authorization input.
+function clientKey(req) {
+  const forwarded = req.headers?.["x-forwarded-for"];
+  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  if (typeof first === "string") {
+    const hop = first.split(",")[0].trim();
+    if (hop && hop.length <= 64 && !/\s/.test(hop)) return hop;
+  }
+  return req.socket?.remoteAddress ?? "unknown";
+}
+
 function rateLimited(ip) {
   const nowMs = Date.now();
-  const windowMs = 60 * 60 * 1000;
-  const hits = (auditHits.get(ip) ?? []).filter((t) => nowMs - t < windowMs);
-  if (hits.length >= 30) return true;
+  const hits = (auditHits.get(ip) ?? []).filter((t) => nowMs - t < RATE_WINDOW_MS);
+  if (hits.length >= RATE_LIMIT) {
+    auditHits.set(ip, hits);
+    return true;
+  }
   hits.push(nowMs);
+  auditHits.delete(ip);
   auditHits.set(ip, hits);
+  while (auditHits.size > RATE_MAX_KEYS) {
+    auditHits.delete(auditHits.keys().next().value);
+  }
   return false;
 }
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, headOnly = false) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(body),
     "cache-control": "no-store",
   });
-  res.end(body);
+  res.end(headOnly ? undefined : body);
 }
 
 async function readJsonBody(req) {
@@ -50,11 +84,21 @@ async function readJsonBody(req) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 256 * 1024) throw new Error("Request body too large");
+    if (size > 256 * 1024) {
+      const err = new Error("Request body too large");
+      err.code = "body_too_large";
+      throw err;
+    }
     chunks.push(chunk);
   }
   if (chunks.length === 0) return {};
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    const err = new Error("Request body is not valid JSON");
+    err.code = "invalid_json";
+    throw err;
+  }
 }
 
 export async function handler(req, res) {
@@ -62,28 +106,39 @@ export async function handler(req, res) {
   res.setHeader("referrer-policy", "no-referrer");
   res.setHeader(
     "content-security-policy",
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
   );
   const url = new URL(req.url, "http://localhost");
 
   try {
-    if (url.pathname === "/api/health" && req.method === "GET") {
+    const headOnly = req.method === "HEAD";
+    if (url.pathname === "/api/health" && (req.method === "GET" || headOnly)) {
       sendJson(res, 200, {
         ok: true,
         service: "longtail-wallet-auditor",
+        version: "0.1.0",
+        commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
+        features: FEATURES,
         coingeckoConnected: coingecko.connected,
         solanaRpcHost: solana.rpcHost,
         timeUtc: new Date().toISOString(),
-      });
+      }, headOnly);
       return;
     }
 
     if (url.pathname === "/api/audit" && req.method === "POST") {
-      if (rateLimited(req.socket.remoteAddress ?? "unknown")) {
+      if (rateLimited(clientKey(req))) {
         sendJson(res, 429, { ok: false, error: "Too many audits from this address. Try again later." });
         return;
       }
-      const body = await readJsonBody(req);
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (err) {
+        const status = err.code === "body_too_large" ? 413 : 400;
+        sendJson(res, status, { ok: false, error: err.message });
+        return;
+      }
       try {
         const result = await auditWallet(body.address, {
           solana,
@@ -98,26 +153,36 @@ export async function handler(req, res) {
       return;
     }
 
-    if (req.method !== "GET") {
+    if (req.method !== "GET" && !headOnly) {
       sendJson(res, 405, { ok: false, error: "Method not allowed" });
       return;
     }
 
-    const relative = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
+    let pathname;
+    try {
+      pathname = decodeURIComponent(url.pathname);
+    } catch {
+      sendJson(res, 400, { ok: false, error: "Bad path" }, headOnly);
+      return;
+    }
+    const relative = pathname === "/" ? "index.html"
+      : pathname === "/favicon.ico" ? "logo.png"
+      : pathname.slice(1);
     const filePath = normalize(join(publicDir, relative));
-    if (!filePath.startsWith(publicDir)) {
-      sendJson(res, 404, { ok: false, error: "Not found" });
+    if (filePath !== publicDir && !filePath.startsWith(publicDir + sep)) {
+      sendJson(res, 404, { ok: false, error: "Not found" }, headOnly);
       return;
     }
     try {
       const content = await readFile(filePath);
       res.writeHead(200, {
         "content-type": MIME[extname(filePath)] ?? "application/octet-stream",
-        "cache-control": "no-cache",
+        "content-length": content.length,
+        "cache-control": relative === "logo.png" ? "public, max-age=3600" : "no-cache",
       });
-      res.end(content);
+      res.end(headOnly ? undefined : content);
     } catch {
-      sendJson(res, 404, { ok: false, error: "Not found" });
+      sendJson(res, 404, { ok: false, error: "Not found" }, headOnly);
     }
   } catch (err) {
     sendJson(res, 500, { ok: false, error: "Internal server error" });

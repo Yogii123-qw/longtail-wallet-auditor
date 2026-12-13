@@ -96,7 +96,7 @@ Run the test suite with:
 npm test
 ```
 
-The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, the why-this-score driver ranking, and the verify command exit codes. The suite is 138 tests, including parity between the in-page verifier and the server verifier on the same manifest. Test fixtures are labeled as fixtures and are never shown as live data.
+The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, the why-this-score driver ranking, and the verify command exit codes. The suite is 146 tests, including parity between the in-page verifier and the server verifier on the same manifest, and HTTP boundary behavior: forwarded-visitor rate limiting, HEAD responses, sibling-prefix path traversal refusal, and client body errors as 400 and 413 instead of 500. Test fixtures are labeled as fixtures and are never shown as live data.
 
 ## Project layout
 

@@ -47,11 +47,12 @@ reported as not scored."
 
 ## 1:55 to 2:25, memo and change over time
 
-Screen: download the evidence manifest, run npm run verify in a
-terminal, then import the earlier snapshot and show the alerts.
+Screen: download the evidence manifest, import it back in the Verify
+an evidence manifest panel on the same page, show the intact verdict,
+then import the earlier snapshot and show the alerts.
 Say: "The whole evidence trail folds into one Merkle root. Anyone can
-verify the downloaded manifest offline, no API key: npm run verify
-prints ok true. The audit also exports a memo, a ranked CSV for spreadsheet triage, and a JSON snapshot. Run
+verify the downloaded manifest right here in the page, no upload and
+no API key, and the verdict names any mismatch. The audit also exports a memo, a ranked CSV for spreadsheet triage, and a JSON snapshot. Run
 it again later with the snapshot imported, and fixed rules flag what
 changed: authority switched on, score worsened, holders left,
 concentration rose. Nothing is stored on the server."

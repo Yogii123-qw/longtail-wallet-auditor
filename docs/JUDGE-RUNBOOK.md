@@ -11,7 +11,9 @@ Public repo: https://github.com/Yogii123-qw/longtail-wallet-auditor
 ## Step 1: Live demo, no login, no wallet connection
 
 1. Open the health check. Pass: the response shows "ok": true and
-   "coingeckoConnected": true, with a fresh UTC time.
+   "coingeckoConnected": true, with a fresh UTC time, a version, a
+   commit field, and a features list that includes "in-page-verify".
+   The features list is how you confirm the current build is live.
 2. Open the live demo. Pass: the page asks for a public Solana wallet
    address and states that there is no wallet connection, no signing,
    and no funds move. The project logo loads at the top of the page.
@@ -48,7 +50,7 @@ to install.
 
 1. Clone the public repo and enter the project folder.
 2. Run the test suite: npm test
-   Pass: 126 tests, 126 pass, 0 fail. Run it a second time. Pass: the
+   Pass: 146 tests, 146 pass, 0 fail. Run it a second time. Pass: the
    same result, which is the determinism check.
 3. Set COINGECKO_API_KEY in your shell environment, then start the
    server: npm start

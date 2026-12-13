@@ -1,0 +1,147 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { handler } from "../server.js";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+
+// Behavior tests for the HTTP boundary a judge actually hits. Each test
+// names the breakage it catches: a shared proxy rate bucket, a HEAD 405,
+// a sibling-prefix path escape, a 500 for a client body error, or a
+// health response that cannot prove which build is live.
+
+function fakeReq({ url = "/", method = "GET", headers = {}, body = null, ip = "203.0.113.1" } = {}) {
+  const chunks = body === null ? [] : [Buffer.from(body)];
+  return {
+    url,
+    method,
+    headers,
+    socket: { remoteAddress: ip },
+    async *[Symbol.asyncIterator]() {
+      for (const chunk of chunks) yield chunk;
+    },
+  };
+}
+
+function fakeRes() {
+  return {
+    status: null,
+    headers: {},
+    body: "",
+    setHeader(name, value) {
+      this.headers[name.toLowerCase()] = value;
+    },
+    writeHead(status, headers) {
+      this.status = status;
+      for (const [name, value] of Object.entries(headers ?? {})) {
+        this.headers[name.toLowerCase()] = value;
+      }
+    },
+    end(chunk) {
+      if (chunk !== undefined) this.body += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : chunk;
+    },
+  };
+}
+
+async function call(options) {
+  const res = fakeRes();
+  await handler(fakeReq(options), res);
+  return res;
+}
+
+test("health names the build and features so a redeploy can be verified", async () => {
+  const res = await call({ url: "/api/health" });
+  assert.equal(res.status, 200);
+  const payload = JSON.parse(res.body);
+  assert.equal(payload.ok, true);
+  assert.equal(payload.service, "longtail-wallet-auditor");
+  assert.equal(typeof payload.coingeckoConnected, "boolean");
+  assert.ok(payload.features.includes("in-page-verify"));
+  assert.ok(payload.features.includes("evidence-manifest"));
+  assert.ok("commit" in payload);
+});
+
+test("HEAD on health and the home page returns headers without a body", async () => {
+  const health = await call({ url: "/api/health", method: "HEAD" });
+  assert.equal(health.status, 200);
+  assert.equal(health.body, "");
+  assert.ok(Number(health.headers["content-length"]) > 0);
+  const home = await call({ url: "/", method: "HEAD" });
+  assert.equal(home.status, 200);
+  assert.equal(home.body, "");
+  assert.match(home.headers["content-type"], /text\/html/);
+});
+
+test("favicon request serves the project logo instead of a 404", async () => {
+  const res = await call({ url: "/favicon.ico" });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers["content-type"], "image/png");
+});
+
+test("encoded traversal to a sibling prefix directory is refused", async () => {
+  // The sibling name shares the public prefix, so a bare startsWith
+  // check would serve this file. The fixture makes that mutation fail.
+  const sibling = new URL("../public2-mutation/", import.meta.url);
+  mkdirSync(sibling, { recursive: true });
+  writeFileSync(new URL("secret.txt", sibling), "sibling secret");
+  try {
+    const res = await call({ url: "/%2e%2e%2fpublic2-mutation%2fsecret.txt" });
+    assert.equal(res.status, 404);
+    assert.doesNotMatch(res.body, /sibling secret/);
+  } finally {
+    rmSync(sibling, { recursive: true, force: true });
+  }
+  const up = await call({ url: "/%2e%2e%2fserver.js" });
+  assert.equal(up.status, 404);
+  assert.doesNotMatch(up.body, /createServer/);
+});
+
+test("invalid JSON body is a 400 client error, not a 500", async () => {
+  const res = await call({
+    url: "/api/audit",
+    method: "POST",
+    body: "{not json",
+    headers: { "x-forwarded-for": "198.51.100.10" },
+  });
+  assert.equal(res.status, 400);
+  assert.match(JSON.parse(res.body).error, /not valid JSON/);
+});
+
+test("oversized body is a 413 client error, not a 500", async () => {
+  const res = await call({
+    url: "/api/audit",
+    method: "POST",
+    body: JSON.stringify({ address: "x".repeat(300 * 1024) }),
+    headers: { "x-forwarded-for": "198.51.100.11" },
+  });
+  assert.equal(res.status, 413);
+});
+
+test("rate limit keys on the forwarded visitor, not the shared proxy socket", async () => {
+  const sharedSocket = "10.0.0.9";
+  let last = null;
+  for (let i = 0; i < 31; i += 1) {
+    last = await call({
+      url: "/api/audit",
+      method: "POST",
+      body: JSON.stringify({ address: "not-a-wallet" }),
+      headers: { "x-forwarded-for": "198.51.100.20, 10.0.0.9" },
+      ip: sharedSocket,
+    });
+  }
+  assert.equal(last.status, 429);
+  const otherVisitor = await call({
+    url: "/api/audit",
+    method: "POST",
+    body: JSON.stringify({ address: "not-a-wallet" }),
+    headers: { "x-forwarded-for": "198.51.100.21" },
+    ip: sharedSocket,
+  });
+  assert.equal(otherVisitor.status, 400);
+});
+
+test("security headers ride on every response", async () => {
+  const res = await call({ url: "/" });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers["x-content-type-options"], "nosniff");
+  assert.match(res.headers["content-security-policy"], /frame-ancestors 'none'/);
+  assert.match(res.headers["content-security-policy"], /object-src 'none'/);
+});
