@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createSolanaClient, DEFAULT_RPC_URL } from "./src/solana.js";
 import { createCoinGeckoClient, DEFAULT_API_BASE, DEFAULT_KEY_HEADER } from "./src/coingecko.js";
 import { auditWallet } from "./src/audit.js";
+import { handleMcpMessage } from "./src/mcp.js";
 
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const publicDir = join(rootDir, "public");
@@ -46,6 +47,7 @@ export const FEATURES = [
   "api-error-shape",
   "asset-validators",
   "mcp-server",
+  "mcp-http",
 ];
 
 const auditHits = new Map();
@@ -142,6 +144,10 @@ export async function handler(req, res) {
       methodNotAllowed("POST");
       return;
     }
+    if (url.pathname === "/api/mcp" && req.method !== "POST") {
+      methodNotAllowed("POST");
+      return;
+    }
     if (url.pathname === "/api/health" && (req.method === "GET" || headOnly)) {
       sendJson(res, 200, {
         ok: true,
@@ -206,6 +212,49 @@ export async function handler(req, res) {
         const status = err.code === "invalid_address" ? 400 : 502;
         sendJson(res, status, { ok: false, code: err.code ?? "upstream_error", error: err.message });
       }
+      return;
+    }
+
+    // The same read-only MCP tools over HTTP, so a judge or an AI
+    // agent can call tools/list and tools/call on the live demo
+    // without cloning the repo. One JSON-RPC message per POST.
+    // audit_wallet shares the audit rate bucket, so this route is
+    // never a way around the limit, and the API key stays in the
+    // server environment, never an argument.
+    if (url.pathname === "/api/mcp" && req.method === "POST") {
+      const mediaType = String(req.headers?.["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+      if (mediaType !== "application/json") {
+        sendJson(res, 415, { ok: false, code: "unsupported_media_type", error: "MCP requests must send application/json." });
+        return;
+      }
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (err) {
+        if (err.code === "body_too_large") {
+          sendJson(res, 413, { ok: false, code: err.code, error: err.message });
+        } else {
+          sendJson(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
+        }
+        return;
+      }
+      const isAuditCall = body?.method === "tools/call" && body?.params?.name === "audit_wallet";
+      if (isAuditCall) {
+        const retryAfterSec = rateLimited(clientKey(req));
+        if (retryAfterSec !== null) {
+          sendJson(res, 429, { ok: false, code: "rate_limited", error: "Too many audits from this address. Try again later." }, false, { "retry-after": String(retryAfterSec) });
+          return;
+        }
+      }
+      const response = await handleMcpMessage(body, {
+        audit: (address) => auditWallet(address, { solana, coingecko, snapshot: null }),
+      });
+      if (response === null) {
+        res.writeHead(202, { "cache-control": "no-store" });
+        res.end();
+        return;
+      }
+      sendJson(res, 200, response);
       return;
     }
 

@@ -16,8 +16,8 @@ of guessing.
 | Evidence per figure | Endpoint, fetch time in UTC, SHA-256 hash, Merkle root manifest with in-page and offline verification | Not verified | Not verified |
 | Change over time | Snapshot import with diff, change alerts, authority and concentration drift | Not verified | Not verified |
 | Exports | Ranked CSV with formula injection guard, memo with holder cliff section, JSON snapshot, evidence manifest | Not verified | Not verified |
-| MCP for AI agents | stdio server in the repo, four read-only tools, key from environment only, run with npm run mcp | Yes, live, with MCP | Not verified |
-| Mechanical check | 209 local tests, no key needed for the suite | Not verified | Not verified |
+| MCP for AI agents | Live HTTP route POST /api/mcp plus stdio server in the repo, four read-only tools, key from environment only | Yes, live, with MCP | Not verified |
+| Mechanical check | 218 local tests, no key needed for the suite | Not verified | Not verified |
 | Cost to run | Zero, no dependencies to install, Node.js 18 or newer | Not verified | Not verified |
 
 The claim is narrow. This entry does not claim to be superior to a

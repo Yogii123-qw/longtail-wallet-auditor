@@ -13,7 +13,7 @@ Public repo: https://github.com/Yogii123-qw/longtail-wallet-auditor
 1. Open the health check. Pass: the response shows "ok": true and
    "coingeckoConnected": true, with a fresh UTC time, a version, a
    commit field, and a features list that includes "in-page-verify",
-   "holder-cliff", "build-stamp", and "mcp-server". A list without "holder-cliff"
+   "holder-cliff", "build-stamp", "mcp-server", and "mcp-http". A list without "holder-cliff"
    is an older build, even when the page itself loads.
    The features list is how you confirm the current build is live.
    The demo page banner repeats the same build stamp in plain words,
@@ -71,18 +71,21 @@ to install.
 
 1. Clone the public repo and enter the project folder.
 2. Run the test suite: npm test
-   Pass: 209 tests, 209 pass, 0 fail. Run it a second time. Pass: the
+   Pass: 218 tests, 218 pass, 0 fail. Run it a second time. Pass: the
    same result, which is the determinism check.
 3. Set COINGECKO_API_KEY in your shell environment, then start the
    server: npm start
    Pass: the app serves locally, the health endpoint reports ok true
    and coingeckoConnected true, and one wallet audit completes with
    the same ranked output shape as the live demo.
-4. Optional MCP check from the clone: run npm run mcp and send an
-   initialize request, then tools/list, as newline-delimited JSON-RPC
-   on stdin. Pass: four tools are listed, audit_wallet,
-   explain_scoring, holder_cliff, and verify_manifest, and no tool
-   asks for a key, a wallet connection, or a signature.
+4. MCP check on the live demo, no clone needed: POST one JSON-RPC
+   message to /api/mcp with method tools/list. Pass: four tools are
+   listed, audit_wallet, explain_scoring, holder_cliff, and
+   verify_manifest, and no tool asks for a key, a wallet connection,
+   or a signature. A tools/call for holder_cliff with top10Percent
+   50, marketCapUsd 1000000, and reserveUsd 100000 returns a 5x
+   multiple in the high band. The same tools run over stdio from a
+   clone with npm run mcp.
 5. Without a key, the health endpoint still reports ok true and
    coingeckoConnected false. That is the expected no-key state, not a
    crash.
