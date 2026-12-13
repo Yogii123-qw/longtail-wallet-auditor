@@ -169,6 +169,8 @@ test("rate limit keys on the forwarded visitor, not the shared proxy socket", as
     });
   }
   assert.equal(last.status, 429);
+  const retryAfter = Number(last.headers["retry-after"]);
+  assert.ok(Number.isInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 3600, "Retry-After names seconds left in the window");
   const otherVisitor = await call({
     url: "/api/audit",
     method: "POST",
@@ -210,4 +212,19 @@ test("judge-facing static assets serve with their content types", async () => {
     assert.equal(res.headers["content-type"], contentType, url);
     assert.ok(Number(res.headers["content-length"]) > 0, url);
   }
+});
+
+test("static cache policy is honest for unhashed assets", async () => {
+  // Damage caught: logo-mark served no-cache while logo cached, or
+  // unhashed code cached stale after a redeploy a judge then runs.
+  for (const url of ["/logo.png", "/logo-mark.png", "/og.png"]) {
+    const res = await call({ url });
+    assert.equal(res.headers["cache-control"], "public, max-age=3600, must-revalidate", url);
+  }
+  for (const url of ["/", "/app.js", "/styles.css", "/site.webmanifest"]) {
+    const res = await call({ url });
+    assert.equal(res.headers["cache-control"], "no-cache, must-revalidate", url);
+  }
+  const health = await call({ url: "/api/health" });
+  assert.equal(health.headers["cache-control"], "no-store");
 });

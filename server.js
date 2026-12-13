@@ -63,12 +63,14 @@ function clientKey(req) {
   return req.socket?.remoteAddress ?? "unknown";
 }
 
+// Returns null when the audit may proceed, else whole seconds until
+// the oldest hit leaves the window, so a 429 can carry Retry-After.
 function rateLimited(ip) {
   const nowMs = Date.now();
   const hits = (auditHits.get(ip) ?? []).filter((t) => nowMs - t < RATE_WINDOW_MS);
   if (hits.length >= RATE_LIMIT) {
     auditHits.set(ip, hits);
-    return true;
+    return Math.max(1, Math.ceil((hits[0] + RATE_WINDOW_MS - nowMs) / 1000));
   }
   hits.push(nowMs);
   auditHits.delete(ip);
@@ -76,15 +78,16 @@ function rateLimited(ip) {
   while (auditHits.size > RATE_MAX_KEYS) {
     auditHits.delete(auditHits.keys().next().value);
   }
-  return false;
+  return null;
 }
 
-function sendJson(res, status, payload, headOnly = false) {
+function sendJson(res, status, payload, headOnly = false, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(body),
     "cache-control": "no-store",
+    ...extraHeaders,
   });
   res.end(headOnly ? undefined : body);
 }
@@ -137,8 +140,9 @@ export async function handler(req, res) {
     }
 
     if (url.pathname === "/api/audit" && req.method === "POST") {
-      if (rateLimited(clientKey(req))) {
-        sendJson(res, 429, { ok: false, code: "rate_limited", error: "Too many audits from this address. Try again later." });
+      const retryAfterSec = rateLimited(clientKey(req));
+      if (retryAfterSec !== null) {
+        sendJson(res, 429, { ok: false, code: "rate_limited", error: "Too many audits from this address. Try again later." }, false, { "retry-after": String(retryAfterSec) });
         return;
       }
       let body;
@@ -205,7 +209,9 @@ export async function handler(req, res) {
       res.writeHead(200, {
         "content-type": MIME[extname(filePath)] ?? "application/octet-stream",
         "content-length": content.length,
-        "cache-control": relative === "logo.png" || relative === "og.png" ? "public, max-age=3600" : "no-cache",
+        // Unhashed images may sit in cache for an hour, then must
+        // revalidate. Code and markup are never served stale.
+        "cache-control": extname(filePath) === ".png" ? "public, max-age=3600, must-revalidate" : "no-cache, must-revalidate",
       });
       res.end(headOnly ? undefined : content);
     } catch {
