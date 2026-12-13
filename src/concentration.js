@@ -16,14 +16,37 @@ export function concentrationLabel(top10Hhi) {
   return "High";
 }
 
+// Fail-closed holder-share validation shared by the audit and the profile.
+// A share is a percentage of one supply, so each row must read 0 to 100 and
+// the largest ten cannot sum past 100 (0.5 tolerance for upstream rounding,
+// the same tolerance scoring uses). Corrupt rows are not filtered out and
+// impossible sums are not clamped: either would invent a concentration the
+// data does not support. The whole reading becomes unknown instead. A
+// repeated holder address would double count one holder, so it also fails.
+export function validatedHolderShares(holders) {
+  if (!Array.isArray(holders) || holders.length === 0) return null;
+  const seen = new Set();
+  const shares = [];
+  for (const h of holders) {
+    const raw = h?.percentage;
+    if (raw === null || raw === undefined || raw === "") return null;
+    const pct = Number(raw);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) return null;
+    const address = typeof h?.address === "string" ? h.address : null;
+    if (address) {
+      if (/[\u0000-\u001f\u007f]/.test(address) || seen.has(address)) return null;
+      seen.add(address);
+    }
+    shares.push(pct);
+  }
+  const top10 = shares.sort((a, b) => b - a).slice(0, 10);
+  if (top10.reduce((a, p) => a + p, 0) > 100.5) return null;
+  return top10;
+}
+
 export function concentrationProfile(holders) {
-  if (!Array.isArray(holders)) return null;
-  const shares = holders
-    .map((h) => Number(h?.percentage))
-    .filter((p) => Number.isFinite(p) && p >= 0 && p <= 100)
-    .sort((a, b) => b - a)
-    .slice(0, 10);
-  if (shares.length === 0) return null;
+  const shares = validatedHolderShares(holders);
+  if (!shares) return null;
   const top10Hhi = Math.round(shares.reduce((acc, p) => acc + p * p, 0));
   return {
     holderRows: shares.length,

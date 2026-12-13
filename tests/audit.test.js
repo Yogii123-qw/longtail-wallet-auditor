@@ -159,3 +159,24 @@ test("snapshot diff reports score and authority changes", () => {
   assert.equal(diff.changes.find((c) => c.mint === "MintNew").change, "new_token");
   assert.equal(diff.changes.find((c) => c.mint === "MintGone").change, "no_longer_held");
 });
+
+test("inconsistent holder shares read as unknown in the audit, with the reason kept", async () => {
+  const coingecko = stubCoinGecko();
+  const baseTop = coingecko.topHolders.bind(coingecko);
+  coingecko.topHolders = async (mint) => {
+    const res = await baseTop(mint);
+    if (mint === "MintRisky") {
+      res.attributes.holders = [
+        { rank: 1, address: "HolderA", label: null, percentage: "70" },
+        { rank: 2, address: "HolderB", label: null, percentage: "70" },
+      ];
+    }
+    return res;
+  };
+  const result = await auditWallet(WALLET, { solana: stubSolana(), coingecko });
+  const risky = result.tokens.find((t) => t.mint === "MintRisky");
+  assert.equal(risky.top10Percent, null);
+  assert.equal(risky.concentration, null);
+  assert.match(risky.top10Source, /inconsistent/);
+  assert.ok(risky.errors.some((e) => /inconsistent/.test(e)));
+});

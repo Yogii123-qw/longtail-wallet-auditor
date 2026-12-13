@@ -5,7 +5,7 @@ import { buildMemo } from "./memo.js";
 import { buildCsv } from "./csv.js";
 import { buildReceipt } from "./receipt.js";
 import { buildEvidenceManifest } from "./manifest.js";
-import { concentrationProfile } from "./concentration.js";
+import { concentrationProfile, validatedHolderShares } from "./concentration.js";
 import { changeAlerts, sortAlerts } from "./alerts.js";
 import { portfolioSummary, priorityQueue } from "./portfolio.js";
 import { authorityDrift } from "./drift.js";
@@ -172,11 +172,21 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
     }
 
     let top10Percent = num(info?.holders?.distribution_percentage?.top_10);
+    if (top10Percent !== null && (top10Percent < 0 || top10Percent > 100.5)) top10Percent = null;
     let top10Source = top10Percent !== null ? "CoinGecko holder distribution" : null;
     if (Array.isArray(holders?.holders) && holders.holders.length > 0) {
-      const sum = holders.holders.reduce((acc, h) => acc + (num(h.percentage) ?? 0), 0);
-      top10Percent = Math.round(sum * 10000) / 10000;
-      top10Source = "CoinGecko top holders sum";
+      const shares = validatedHolderShares(holders.holders);
+      if (shares) {
+        const sum = shares.reduce((acc, pct) => acc + pct, 0);
+        top10Percent = Math.round(sum * 10000) / 10000;
+        top10Source = "CoinGecko top holders sum";
+      } else {
+        // Impossible or corrupt shares prove nothing. Unknown, never a
+        // clamped or filtered figure, and the reason stays visible.
+        top10Percent = null;
+        top10Source = "CoinGecko top holders inconsistent, treated as unknown";
+        errors.push("Top holder shares were inconsistent and treated as unknown");
+      }
     }
 
     const scored = scoreToken({

@@ -24,9 +24,10 @@ test("profile reports largest, top3, top10 and row count", () => {
 });
 
 test("rows are sorted and capped at ten", () => {
-  const p = concentrationProfile(rows(1, 50, 2, 3, 4, 5, 6, 7, 8, 9, 10));
+  const p = concentrationProfile(rows(1, 40, 2, 3, 4, 5, 6, 7, 8, 9, 10));
   assert.equal(p.holderRows, 10);
-  assert.equal(p.largestPercent, 50);
+  assert.equal(p.largestPercent, 40);
+  assert.equal(p.top10Percent, 94);
 });
 
 test("missing or invalid holder data yields null, never a guess", () => {
@@ -41,4 +42,33 @@ test("label thresholds are fixed", () => {
   assert.equal(concentrationLabel(2500), "Moderate");
   assert.equal(concentrationLabel(2501), "High");
   assert.equal(concentrationLabel(null), null);
+});
+
+test("impossible top-10 sum is unknown, never clamped or shown above 100", () => {
+  // Hand values: 70 + 70 = 140 cannot be shares of one supply.
+  assert.equal(concentrationProfile(rows(70, 70)), null);
+  // Boundary with the scoring rounding tolerance: 70 + 30.5 = 100.5 reads,
+  // HHI by hand 4900 + 930.25 = 5830.25, rounded 5830.
+  const edge = concentrationProfile(rows(70, 30.5));
+  assert.equal(edge.top10Percent, 100.5);
+  assert.equal(edge.top10Hhi, 5830);
+  assert.equal(concentrationProfile(rows(70, 30.6)), null);
+});
+
+test("corrupt rows and duplicate holders fail closed instead of being filtered", () => {
+  // Filtering the bad row would invent a clean 100 from corrupt data.
+  assert.equal(concentrationProfile(rows(70, -5, 30)), null);
+  assert.equal(concentrationProfile(rows(70, "x")), null);
+  assert.equal(concentrationProfile(rows(70, 101)), null);
+  const dup = [
+    { address: "HolderA", percentage: 40 },
+    { address: "HolderA", percentage: 40 },
+  ];
+  assert.equal(concentrationProfile(dup), null);
+  const distinct = concentrationProfile([
+    { address: "HolderA", percentage: 40 },
+    { address: "HolderB", percentage: 40 },
+  ]);
+  assert.equal(distinct.top10Percent, 80);
+  assert.equal(distinct.top10Hhi, 3200);
 });
