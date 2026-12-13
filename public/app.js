@@ -61,6 +61,11 @@ async function loadHealth() {
         "so market, holder, and pool figures will be absent rather than estimated. " +
         "Solana RPC reads and authority checks still run.";
     }
+    // Name the build actually serving this page, so a stale deployment
+    // is visible on the page itself instead of only in /api/health.
+    const stamp = window.BuildStamp.describeBuildStamp(data);
+    banner.innerHTML +=
+      ' <span class="' + (stamp.current ? "ok" : "warn") + '">' + esc(stamp.label) + "</span>";
   } catch {
     banner.textContent = "Server status could not be read. Audits may fail until the server responds.";
   }

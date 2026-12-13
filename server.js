@@ -41,6 +41,7 @@ export const FEATURES = [
   "honest-audit-errors",
   "result-freshness",
   "holder-cliff",
+  "build-stamp",
 ];
 
 const auditHits = new Map();

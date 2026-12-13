@@ -57,6 +57,7 @@ test("health names the build and features so a redeploy can be verified", async 
   assert.ok(payload.features.includes("in-page-verify"));
   assert.ok(payload.features.includes("evidence-manifest"));
   assert.ok(payload.features.includes("holder-cliff"));
+  assert.ok(payload.features.includes("build-stamp"));
   assert.ok("commit" in payload);
 });
 
@@ -160,6 +161,7 @@ test("judge-facing static assets serve with their content types", async () => {
     ["/filter.js", "text/javascript; charset=utf-8"],
     ["/errors.js", "text/javascript; charset=utf-8"],
     ["/freshness.js", "text/javascript; charset=utf-8"],
+    ["/buildstamp.js", "text/javascript; charset=utf-8"],
     ["/verify.js", "text/javascript; charset=utf-8"],
     ["/app.js", "text/javascript; charset=utf-8"],
   ];
