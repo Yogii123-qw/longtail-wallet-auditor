@@ -69,7 +69,7 @@ to install.
 
 1. Clone the public repo and enter the project folder.
 2. Run the test suite: npm test
-   Pass: 191 tests, 191 pass, 0 fail. Run it a second time. Pass: the
+   Pass: 192 tests, 192 pass, 0 fail. Run it a second time. Pass: the
    same result, which is the determinism check.
 3. Set COINGECKO_API_KEY in your shell environment, then start the
    server: npm start
