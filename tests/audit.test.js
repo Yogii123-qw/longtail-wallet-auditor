@@ -210,3 +210,44 @@ test("negative USD figures read as unknown, never a negative portfolio, zero sta
   assert.equal(result.portfolio.highRiskValueUsd, 0);
   assert.ok(!result.csv.includes("-200"));
 });
+
+test("out-of-range GT, holders, and 24h change read as unknown, boundaries stay valid", async () => {
+  const coingecko = stubCoinGecko();
+  const baseInfo = coingecko.tokenInfo.bind(coingecko);
+  const basePrices = coingecko.tokenPrices.bind(coingecko);
+  coingecko.tokenInfo = async (mint) => {
+    const res = await baseInfo(mint);
+    if (mint === "MintRisky") {
+      res.attributes.gt_score = 101;
+      res.attributes.gt_score_details = { pool: 105 };
+      res.attributes.holders.count = -5;
+    } else {
+      res.attributes.gt_score = 100;
+      res.attributes.gt_score_details = { pool: 0 };
+      res.attributes.holders.count = 0;
+    }
+    return res;
+  };
+  coingecko.tokenPrices = async (mints) => {
+    const res = await basePrices(mints);
+    res.attributes.h24_price_change_percentage.MintRisky = "-101";
+    res.attributes.h24_price_change_percentage.MintCalm = "-100";
+    return res;
+  };
+  const result = await auditWallet(WALLET, { solana: stubSolana(), coingecko });
+  const risky = result.tokens.find((t) => t.mint === "MintRisky");
+  const calm = result.tokens.find((t) => t.mint === "MintCalm");
+  assert.equal(risky.gtScore, null);
+  assert.equal(risky.gtScoreDetails.pool, null);
+  assert.equal(risky.holderCount, null);
+  assert.equal(risky.change24hPercent, null);
+  assert.equal(risky.components.liquidityQuality, null);
+  assert.equal(risky.components.holderCount, null);
+  assert.ok(risky.errors.some((e) => /Out-of-range/.test(e)));
+  assert.ok(!result.csv.includes("101"));
+  assert.ok(!result.csv.includes("-101"));
+  assert.equal(calm.gtScore, 100);
+  assert.equal(calm.gtScoreDetails.pool, 0);
+  assert.equal(calm.holderCount, 0);
+  assert.equal(calm.change24hPercent, -100);
+});

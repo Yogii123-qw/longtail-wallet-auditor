@@ -33,8 +33,11 @@ export function concentrationPoints(top10Percent) {
 export function liquidityPoints(poolScore, gtScore) {
   const pool = num(poolScore);
   const gt = num(gtScore);
-  const quality = pool !== null ? pool : gt;
-  if (quality === null || quality < 0 || quality > 100) return null;
+  // A corrupt pool score must not hide a valid GT score, and a valid pool
+  // score of 0 is real evidence, never skipped as falsy.
+  const quality = pool !== null && pool >= 0 && pool <= 100 ? pool
+    : gt !== null && gt >= 0 && gt <= 100 ? gt : null;
+  if (quality === null) return null;
   return WEIGHTS.liquidityQuality * clamp01(1 - quality / 100);
 }
 

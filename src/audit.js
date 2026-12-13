@@ -34,6 +34,20 @@ const isNegativeUsd = (x) => {
   return n !== null && n < 0;
 };
 
+// Range validation at the audit boundary, so corrupt upstream figures read
+// as unknown everywhere (UI, CSV, memo, diff), not only inside scoring.
+// GT score is a 0 to 100 scale, holder count cannot be negative, and a
+// price cannot fall more than 100 percent in 24 hours. Boundary values
+// stay valid: GT 0 and 100, holders 0, change -100.
+const rangeNum = (x, min, max) => {
+  const n = num(x);
+  return n !== null && n >= min && n <= max ? n : null;
+};
+const outOfRange = (x, min, max) => {
+  const n = num(x);
+  return n !== null && (n < min || n > max);
+};
+
 async function mapPool(items, limit, worker) {
   const results = new Array(items.length);
   let next = 0;
@@ -215,14 +229,31 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       errors.push("Negative USD figures from CoinGecko were treated as unknown");
     }
 
+    const gtScore = rangeNum(info?.gt_score, 0, 100);
+    const poolScore = rangeNum(info?.gt_score_details?.pool, 0, 100);
+    const holderCount = rangeNum(info?.holders?.count, 0, Infinity);
+    const change24hPercent = rangeNum(
+      priceAttributes?.h24_price_change_percentage?.[holding.mint], -100, Infinity);
+    if (
+      outOfRange(info?.gt_score, 0, 100) ||
+      outOfRange(info?.gt_score_details?.pool, 0, 100) ||
+      outOfRange(info?.holders?.count, 0, Infinity) ||
+      outOfRange(priceAttributes?.h24_price_change_percentage?.[holding.mint], -100, Infinity)
+    ) {
+      errors.push("Out-of-range figures from CoinGecko were treated as unknown");
+    }
+    const gtScoreDetails = info?.gt_score_details
+      ? { ...info.gt_score_details, pool: poolScore }
+      : null;
+
     const scored = scoreToken({
       top10Percent,
-      poolScore: num(info?.gt_score_details?.pool),
-      gtScore: num(info?.gt_score),
+      poolScore,
+      gtScore,
       mintAuthorityActive: chainMintActive ?? cgMintActive,
       freezeAuthorityActive: chainFreezeActive ?? cgFreezeActive,
-      holderCount: num(info?.holders?.count),
-      change24hPercent: num(priceAttributes?.h24_price_change_percentage?.[holding.mint]),
+      holderCount,
+      change24hPercent,
       volume24hUsd,
     });
 
@@ -239,11 +270,11 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       valueUsd: holding.valueUsd,
       marketCapUsd,
       reserveUsd,
-      change24hPercent: num(priceAttributes?.h24_price_change_percentage?.[holding.mint]),
+      change24hPercent,
       volume24hUsd,
-      gtScore: num(info?.gt_score),
-      gtScoreDetails: info?.gt_score_details ?? null,
-      holderCount: num(info?.holders?.count),
+      gtScore,
+      gtScoreDetails,
+      holderCount,
       holdersLastUpdated: info?.holders?.last_updated ?? holders?.last_updated_at ?? null,
       top10Percent,
       top10Source,

@@ -52,6 +52,7 @@ export const FEATURES = [
   "mcp-verify-groundedness",
   "holder-share-validation",
   "usd-validation",
+  "range-validation",
 ];
 
 const auditHits = new Map();
