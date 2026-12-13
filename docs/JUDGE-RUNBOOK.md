@@ -12,7 +12,9 @@ Public repo: https://github.com/Yogii123-qw/longtail-wallet-auditor
 
 1. Open the health check. Pass: the response shows "ok": true and
    "coingeckoConnected": true, with a fresh UTC time, a version, a
-   commit field, and a features list that includes "in-page-verify".
+   commit field, and a features list that includes "in-page-verify"
+   and "holder-cliff". A list without "holder-cliff" is an older
+   build, even when the page itself loads.
    The features list is how you confirm the current build is live.
 2. Open the live demo. Pass: the page asks for a public Solana wallet
    address and states that there is no wallet connection, no signing,
@@ -86,23 +88,28 @@ One event per beat, on the live demo, with a small public wallet.
   tokens cannot tell which holdings carry live mint or freeze
   authority, concentrated holders, or thin pool quality before
   signing anything.
-- 0:20 to 0:40, paste the public wallet address and start the audit.
+- 0:20 to 0:45, paste a public wallet address and start the audit.
   State the boundary on camera: read-only, no wallet connection, no
-  signing, no funds move.
-- 0:40 to 1:20, the ranked list. Open the highest risk token and walk
-  the five score components and the data coverage figure. Show one
-  not-scored token and say why: fewer than three components, so the
-  product refuses to guess.
-- 1:20 to 1:50, evidence. Show the endpoint, fetch time, and SHA-256
-  hash behind one figure, then the groundedness panel.
-- 1:50 to 2:20, action. Filter to the Severe band, search one symbol,
-  sort by highest value, then download the CSV and open it.
-- 2:20 to 2:45, change over time. Import a previous snapshot and show
-  the diff and drift panel.
-- 2:45 to 3:00, limits. Holder data is beta, the score is a triage
-  heuristic, token names are source metadata and not proof of
-  authenticity. End on the health check showing coingeckoConnected
-  true.
+  signing, no funds move. Anything skipped by the 25 token cap is
+  counted on screen.
+- 0:45 to 1:20, the ranked list. Filter to the Severe band, switch
+  Sort tokens to Highest value and back to Risk rank, then open the
+  highest risk token and walk the five score components, the data
+  coverage figure, the largest holder, and the partial top-ten HHI.
+  Missing figures sort last, never as zero.
+- 1:20 to 1:50, grounded numbers and holder cliff. Expand the
+  evidence section on one token, endpoint, fetch time in UTC, and
+  SHA-256 hash, then show the Holder cliff aggregate panel: top ten
+  holder value against summed pool reserve, flagged and unknown
+  counted, unknown never shown as zero.
+- 1:50 to 2:25, memo and change over time. Download the evidence
+  manifest, import it back in the Verify an evidence manifest panel,
+  show the intact verdict, copy the audit receipt, then import the
+  earlier snapshot and show the change alerts.
+- 2:25 to 2:40, limits and close. Holder data is beta, the score is
+  a triage heuristic, token names are source metadata and not proof
+  of authenticity. End on the attribution line: Data powered by
+  CoinGecko.
 
 Recording pass bar: under three minutes, live data on screen, the
 result table readable at phone width, no private wallet in frame, and

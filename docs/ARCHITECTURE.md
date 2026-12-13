@@ -42,7 +42,7 @@ commit, and a features list. A judge can confirm the live build is
 current without login: the commit matches the public repository main
 branch and the features list includes in-page-verify, copy-receipt,
 print-report, share-card, fail-closed-scoring, keyboard-access,
-honest-audit-errors, and result-freshness. A health response without
+honest-audit-errors, result-freshness, and holder-cliff. A health response without
 the commit and features fields is an older build.
 
 ## Design direction

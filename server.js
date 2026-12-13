@@ -40,6 +40,7 @@ export const FEATURES = [
   "keyboard-access",
   "honest-audit-errors",
   "result-freshness",
+  "holder-cliff",
 ];
 
 const auditHits = new Map();

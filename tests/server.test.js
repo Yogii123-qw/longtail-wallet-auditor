@@ -56,6 +56,7 @@ test("health names the build and features so a redeploy can be verified", async 
   assert.equal(typeof payload.coingeckoConnected, "boolean");
   assert.ok(payload.features.includes("in-page-verify"));
   assert.ok(payload.features.includes("evidence-manifest"));
+  assert.ok(payload.features.includes("holder-cliff"));
   assert.ok("commit" in payload);
 });
 
