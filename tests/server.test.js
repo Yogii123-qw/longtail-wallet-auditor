@@ -63,6 +63,8 @@ test("health names the build and features so a redeploy can be verified", async 
   assert.ok(payload.features.includes("evidence-manifest"));
   assert.ok(payload.features.includes("holder-cliff"));
   assert.ok(payload.features.includes("build-stamp"));
+  assert.ok(payload.features.includes("api-error-shape"));
+  assert.ok(payload.features.includes("asset-validators"));
   assert.ok("commit" in payload);
 });
 
@@ -281,4 +283,52 @@ test("audit refuses a non-JSON media type with 415 before parsing", async () => 
   });
   assert.equal(charset.status, 400);
   assert.equal(JSON.parse(charset.body).code, "invalid_address");
+});
+
+test("unknown API route is a JSON 404 with a code, for any method", async () => {
+  // Damage caught: /api/does-not-exist and a trailing slash on
+  // /api/health/ fell through to the static handler and returned a
+  // 404 without the code field every other API error carries, and a
+  // POST to an unknown API route read as 405 for a static file.
+  for (const options of [
+    { url: "/api/does-not-exist" },
+    { url: "/api/health/" },
+    { url: "/api/audit/" },
+    { url: "/api" },
+    { url: "/api/does-not-exist", method: "POST", body: "{}" },
+  ]) {
+    const res = await call(options);
+    assert.equal(res.status, 404, JSON.stringify(options));
+    assert.match(res.headers["content-type"], /application\/json/);
+    assert.equal(JSON.parse(res.body).code, "not_found", JSON.stringify(options));
+    assert.equal(JSON.parse(res.body).ok, false);
+  }
+  const head = await call({ url: "/api/does-not-exist", method: "HEAD" });
+  assert.equal(head.status, 404);
+  assert.equal(head.body, "");
+  const missingFile = await call({ url: "/no-such-page.html" });
+  assert.equal(missingFile.status, 404);
+  assert.equal(JSON.parse(missingFile.body).code, "not_found");
+});
+
+test("static assets carry a strong ETag and answer 304 on revalidation", async () => {
+  // Damage caught: must-revalidate without a validator forced a full
+  // body download on every revalidation, so the cache policy cost
+  // bandwidth and proved nothing about which bytes a judge held.
+  const first = await call({ url: "/logo.png" });
+  assert.equal(first.status, 200);
+  assert.match(first.headers.etag, /^"[0-9a-f]{64}"$/);
+  const again = await call({ url: "/logo.png", headers: { "if-none-match": first.headers.etag } });
+  assert.equal(again.status, 304);
+  assert.equal(again.body, "");
+  assert.equal(again.headers.etag, first.headers.etag);
+  assert.equal(again.headers["cache-control"], "public, max-age=3600, must-revalidate");
+  const weak = await call({ url: "/app.js", headers: { "if-none-match": 'W/"deadbeef", "also-stale"' } });
+  assert.equal(weak.status, 200);
+  assert.match(weak.headers.etag, /^"[0-9a-f]{64}"$/);
+  const weakMatch = await call({ url: "/app.js", headers: { "if-none-match": "W/" + weak.headers.etag } });
+  assert.equal(weakMatch.status, 304);
+  const head = await call({ url: "/logo.png", method: "HEAD", headers: { "if-none-match": first.headers.etag } });
+  assert.equal(head.status, 304);
+  assert.equal(head.body, "");
 });

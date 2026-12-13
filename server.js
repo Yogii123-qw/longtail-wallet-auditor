@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +43,8 @@ export const FEATURES = [
   "result-freshness",
   "holder-cliff",
   "build-stamp",
+  "api-error-shape",
+  "asset-validators",
 ];
 
 const auditHits = new Map();
@@ -205,6 +208,15 @@ export async function handler(req, res) {
       return;
     }
 
+    // An unknown API route is a JSON 404 with the same code shape as
+    // every other API error, for any method. Falling through to the
+    // static handler read as a missing file, and a trailing slash on
+    // a known route landed there too.
+    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+      sendJson(res, 404, { ok: false, code: "not_found", error: "Not found" }, headOnly);
+      return;
+    }
+
     if (req.method !== "GET" && !headOnly) {
       methodNotAllowed("GET, HEAD");
       return;
@@ -214,7 +226,7 @@ export async function handler(req, res) {
     try {
       pathname = decodeURIComponent(url.pathname);
     } catch {
-      sendJson(res, 400, { ok: false, error: "Bad path" }, headOnly);
+      sendJson(res, 400, { ok: false, code: "bad_path", error: "Bad path" }, headOnly);
       return;
     }
     const relative = pathname === "/" ? "index.html"
@@ -222,21 +234,38 @@ export async function handler(req, res) {
       : pathname.slice(1);
     const filePath = normalize(join(publicDir, relative));
     if (filePath !== publicDir && !filePath.startsWith(publicDir + sep)) {
-      sendJson(res, 404, { ok: false, error: "Not found" }, headOnly);
+      sendJson(res, 404, { ok: false, code: "not_found", error: "Not found" }, headOnly);
       return;
     }
     try {
       const content = await readFile(filePath);
+      // must-revalidate needs a validator, or every revalidation
+      // downloads the full body again. A strong content hash lets a
+      // matching If-None-Match answer 304 with no body, and any byte
+      // change after a redeploy changes the tag.
+      const etag = '"' + createHash("sha256").update(content).digest("hex") + '"';
+      const cacheControl = extname(filePath) === ".png" ? "public, max-age=3600, must-revalidate" : "no-cache, must-revalidate";
+      const ifNoneMatch = String(req.headers?.["if-none-match"] ?? "");
+      const matches = ifNoneMatch.split(",").some((tag) => {
+        const candidate = tag.trim().replace(/^W\//, "");
+        return candidate === "*" || candidate === etag;
+      });
+      if (matches) {
+        res.writeHead(304, { etag, "cache-control": cacheControl });
+        res.end();
+        return;
+      }
       res.writeHead(200, {
         "content-type": MIME[extname(filePath)] ?? "application/octet-stream",
         "content-length": content.length,
+        etag,
         // Unhashed images may sit in cache for an hour, then must
         // revalidate. Code and markup are never served stale.
-        "cache-control": extname(filePath) === ".png" ? "public, max-age=3600, must-revalidate" : "no-cache, must-revalidate",
+        "cache-control": cacheControl,
       });
       res.end(headOnly ? undefined : content);
     } catch {
-      sendJson(res, 404, { ok: false, error: "Not found" }, headOnly);
+      sendJson(res, 404, { ok: false, code: "not_found", error: "Not found" }, headOnly);
     }
   } catch (err) {
     sendJson(res, 500, { ok: false, error: "Internal server error" });
