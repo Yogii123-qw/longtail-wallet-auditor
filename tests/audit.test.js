@@ -251,3 +251,29 @@ test("out-of-range GT, holders, and 24h change read as unknown, boundaries stay 
   assert.equal(calm.holderCount, 0);
   assert.equal(calm.change24hPercent, -100);
 });
+
+test("corrupt individual holder rows read as unknown, boundary rows stay valid", async () => {
+  const coingecko = stubCoinGecko();
+  const baseTop = coingecko.topHolders.bind(coingecko);
+  coingecko.topHolders = async (mint) => {
+    const res = await baseTop(mint);
+    res.attributes.holders = mint === "MintRisky"
+      ? [
+          { rank: 0, address: "HolderA", label: null, percentage: "150.5" },
+          { rank: 1.5, address: "HolderB", label: null, percentage: "-1" },
+        ]
+      : [
+          { rank: 1, address: "HolderC", label: null, percentage: "100" },
+          { rank: 2, address: "HolderD", label: null, percentage: "0" },
+        ];
+    return res;
+  };
+  const result = await auditWallet(WALLET, { solana: stubSolana(), coingecko });
+  const risky = result.tokens.find((t) => t.mint === "MintRisky");
+  const calm = result.tokens.find((t) => t.mint === "MintCalm");
+  // Hand values: 150.5 and -1 are outside 0 to 100, rank 0 and 1.5 are not
+  // positive integers, so all four read unknown; 100, 0, rank 1, rank 2 valid.
+  assert.deepEqual(risky.topHolders.map((h) => [h.rank, h.percentage]), [[null, null], [null, null]]);
+  assert.deepEqual(calm.topHolders.map((h) => [h.rank, h.percentage]), [[1, 100], [2, 0]]);
+  assert.equal(risky.top10Percent, null);
+});

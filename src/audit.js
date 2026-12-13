@@ -284,13 +284,20 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
         marketCapUsd,
         reserveUsd,
       }),
+      // Individual holder rows fail closed too: a share outside 0 to 100
+      // or a rank that is not a positive integer reads as unknown (null),
+      // never clamped, so the API cannot show a 150 percent holder while
+      // the aggregate above already refuses the same rows.
       topHolders: Array.isArray(holders?.holders)
-        ? holders.holders.map((h) => ({
-            rank: h.rank ?? null,
-            address: h.address ?? null,
-            label: h.label ?? null,
-            percentage: num(h.percentage),
-          }))
+        ? holders.holders.map((h) => {
+            const rank = num(h.rank);
+            return {
+              rank: rank !== null && Number.isInteger(rank) && rank >= 1 ? rank : null,
+              address: h.address ?? null,
+              label: h.label ?? null,
+              percentage: rangeNum(h.percentage, 0, 100),
+            };
+          })
         : null,
       chain: chain
         ? {
