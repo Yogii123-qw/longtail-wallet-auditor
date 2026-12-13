@@ -6,13 +6,13 @@ Built during the CoinGecko Long Tail Hackathon, AI Agents track, starting 4 Dece
 
 Who it is for: a Solana holder with many long tail tokens who needs to know, before signing anything, which holdings carry a live mint or freeze authority, concentrated holders, or thin pool quality. One paste, one ranked answer, with the evidence attached to every figure.
 
-Judge path, about one minute: open the live demo, paste a public wallet address, run the audit, open the highest risk token, expand its evidence section, then download the memo. No login, no wallet connection, and no signature are requested at any step. To run it yourself instead, follow "Run it locally" below. The test suite runs with `npm test` and needs no key.
+Judge path, about one minute: open the live demo, paste a public wallet address, run the audit, open the highest risk token, expand its evidence section, then download the memo or the ranked CSV. No login, no wallet connection, and no signature are requested at any step. To run it yourself instead, follow "Run it locally" below. The test suite runs with `npm test` and needs no key.
 
 ## What it does
 
 The audit runs in fixed steps. It validates the address as a 32 byte base58 public key before any network call. It reads the SOL balance and the SPL Token and Token-2022 token accounts from Solana RPC and drops zero balances. When CoinGecko is connected, it prices the holdings in one batch call so the full audit cap of 25 tokens keeps the most valuable positions, and it reports how many mints were skipped by the cap. For each audited mint it fetches CoinGecko token info and top holders, and it reads the mint account directly from Solana to verify mint authority, freeze authority, supply, decimals, and Token-2022 extensions. Where CoinGecko and the chain disagree on authority, the token card shows a flag instead of silently picking one side.
 
-The output is a ranked token list, a downloadable markdown memo, and a JSON snapshot. A previous snapshot can be imported on a later visit, and the next audit shows a diff of score, holder count, authority, and price per token. Nothing is stored on the server. There is no database, no wallet connection, no signing, and no transaction path anywhere in the code.
+The output is a ranked token list, a downloadable markdown memo, a ranked CSV for spreadsheet triage, and a JSON snapshot. The CSV carries one row per audited token in rank order with score, coverage, value, concentration, and authority state. Token names and symbols are source metadata, so string cells are quoted and guarded against spreadsheet formula injection before download. A previous snapshot can be imported on a later visit, and the next audit shows a diff of score, holder count, authority, and price per token. Nothing is stored on the server. There is no database, no wallet connection, no signing, and no transaction path anywhere in the code.
 
 ## Risk score
 
@@ -94,7 +94,7 @@ Run the test suite with:
 npm test
 ```
 
-The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, and the verify command exit codes. The suite is 104 tests. Test fixtures are labeled as fixtures and are never shown as live data.
+The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, and the verify command exit codes. The suite is 113 tests. Test fixtures are labeled as fixtures and are never shown as live data.
 
 ## Project layout
 
@@ -105,6 +105,7 @@ src/solana.js        Solana RPC client, read-only
 src/coingecko.js     CoinGecko client, key header, cache, retry
 src/scoring.js       Deterministic risk score and fixed weights
 src/memo.js          Markdown memo generation
+src/csv.js           Ranked token CSV export, formula injection guard
 src/evidence.js      Evidence records and SHA-256 hashing
 src/manifest.js      Merkle root evidence manifest and offline verification
 src/concentration.js Partial top-10 HHI concentration profile

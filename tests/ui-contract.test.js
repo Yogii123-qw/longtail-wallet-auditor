@@ -22,3 +22,9 @@ test("results are announced and focusable for keyboard and screen reader users",
   assert.match(html, /id="resultsHeading" tabindex="-1"/);
   assert.match(app, /resultsHeading.*\.focus/);
 });
+
+test("csv download button exports the ranked token file", () => {
+  assert.match(html, /id="downloadCsv"/);
+  assert.match(app, /wallet-audit-tokens\.csv/);
+  assert.match(app, /lastResult\.csv/);
+});

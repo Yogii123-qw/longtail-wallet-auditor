@@ -51,7 +51,7 @@ Screen: download the evidence manifest, run npm run verify in a
 terminal, then import the earlier snapshot and show the alerts.
 Say: "The whole evidence trail folds into one Merkle root. Anyone can
 verify the downloaded manifest offline, no API key: npm run verify
-prints ok true. The audit also exports a memo and a JSON snapshot. Run
+prints ok true. The audit also exports a memo, a ranked CSV for spreadsheet triage, and a JSON snapshot. Run
 it again later with the snapshot imported, and fixed rules flag what
 changed: authority switched on, score worsened, holders left,
 concentration rose. Nothing is stored on the server."

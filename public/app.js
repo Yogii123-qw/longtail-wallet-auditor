@@ -252,9 +252,13 @@ $("downloadMemo").addEventListener("click", () => {
   if (lastResult) download("wallet-audit-memo.md", lastResult.memo, "text/markdown");
 });
 
+$("downloadCsv").addEventListener("click", () => {
+  if (lastResult?.csv) download("wallet-audit-tokens.csv", lastResult.csv, "text/csv");
+});
+
 $("exportSnapshot").addEventListener("click", () => {
   if (lastResult) {
-    const { memo, ...snapshotData } = lastResult;
+    const { memo, csv, ...snapshotData } = lastResult;
     download("wallet-audit-snapshot.json", JSON.stringify(snapshotData, null, 2), "application/json");
   }
 });
