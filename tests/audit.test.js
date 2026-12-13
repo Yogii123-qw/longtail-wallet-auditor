@@ -277,3 +277,29 @@ test("corrupt individual holder rows read as unknown, boundary rows stay valid",
   assert.deepEqual(calm.topHolders.map((h) => [h.rank, h.percentage]), [[1, 100], [2, 0]]);
   assert.equal(risky.top10Percent, null);
 });
+
+test("corrupt holder timestamps read as unknown, valid fallback normalizes to UTC", async () => {
+  const coingecko = stubCoinGecko();
+  const baseInfo = coingecko.tokenInfo.bind(coingecko);
+  const baseTop = coingecko.topHolders.bind(coingecko);
+  coingecko.tokenInfo = async (mint) => {
+    const res = await baseInfo(mint);
+    res.attributes.holders.last_updated =
+      mint === "MintRisky" ? "not-a-date" : "2026-13-40T99:99:99Z";
+    return res;
+  };
+  coingecko.topHolders = async (mint) => {
+    const res = await baseTop(mint);
+    // Hand value: 07:00 at +07:00 is 00:00 UTC the same day.
+    res.attributes.last_updated_at =
+      mint === "MintRisky" ? "2026-12-04T07:00:00+07:00" : 12345;
+    return res;
+  };
+  const result = await auditWallet(WALLET, { solana: stubSolana(), coingecko });
+  const risky = result.tokens.find((t) => t.mint === "MintRisky");
+  const calm = result.tokens.find((t) => t.mint === "MintCalm");
+  assert.equal(risky.holdersLastUpdated, "2026-12-04T00:00:00.000Z");
+  assert.equal(calm.holdersLastUpdated, null);
+  assert.ok(calm.errors.some((e) => /timestamp.*invalid/.test(e)));
+  assert.ok(!JSON.stringify(result.tokens).includes("not-a-date"));
+});

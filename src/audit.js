@@ -48,6 +48,18 @@ const outOfRange = (x, min, max) => {
   return n !== null && (n < min || n > max);
 };
 
+// Holder freshness timestamps must be ISO datetimes with an explicit zone.
+// Anything else (free text, a bare number, a zone-less local time, an
+// impossible calendar date) reads as unknown instead of passing through
+// raw, and a corrupt first source falls back to the second source instead
+// of masking it. Valid values normalize to UTC ISO form.
+const isoTimestamp = (x) => {
+  if (typeof x !== "string") return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(x)) return null;
+  const ms = Date.parse(x);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+};
+
 async function mapPool(items, limit, worker) {
   const results = new Array(items.length);
   let next = 0;
@@ -245,6 +257,14 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
     const gtScoreDetails = info?.gt_score_details
       ? { ...info.gt_score_details, pool: poolScore }
       : null;
+    const holdersLastUpdated =
+      isoTimestamp(info?.holders?.last_updated) ?? isoTimestamp(holders?.last_updated_at);
+    if (
+      holdersLastUpdated === null &&
+      (info?.holders?.last_updated != null || holders?.last_updated_at != null)
+    ) {
+      errors.push("Holder update timestamp from CoinGecko was invalid and treated as unknown");
+    }
 
     const scored = scoreToken({
       top10Percent,
@@ -275,7 +295,7 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       gtScore,
       gtScoreDetails,
       holderCount,
-      holdersLastUpdated: info?.holders?.last_updated ?? holders?.last_updated_at ?? null,
+      holdersLastUpdated,
       top10Percent,
       top10Source,
       concentration: concentrationProfile(holders?.holders),
