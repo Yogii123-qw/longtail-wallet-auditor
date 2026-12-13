@@ -102,3 +102,5 @@ Solana integration: Solana RPC is the source of truth for holdings and
 mint and freeze authority, read-only.
 Design and demo: the script above is the three-minute story, problem
 first, architecture last.
+
+Manifest check without a clone: download the evidence manifest from the audit, import it in the Verify an evidence manifest panel on the same page, and read the verdict. The page recomputes every leaf, the Merkle root, and the manifest hash locally with WebCrypto. Edit one field in a copy and import the copy to see the mismatch named. The CLI check, npm run verify, remains available from a clone.

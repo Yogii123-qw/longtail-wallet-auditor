@@ -87,6 +87,35 @@ $("snapshotFile").addEventListener("change", async (event) => {
   }
 });
 
+$("manifestFile").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  const verdictBox = $("manifestVerdict");
+  if (!file) return;
+  verdictBox.textContent = "Verifying manifest locally in this page.";
+  try {
+    const manifest = JSON.parse(await file.text());
+    const verdict = await window.ManifestVerify.verifyManifest(manifest);
+    if (verdict.ok) {
+      verdictBox.textContent =
+        `Manifest intact. Wallet ${manifest.wallet ?? "unknown"}, ` +
+        `${manifest.leafCount} evidence leaves, finished ${manifest.finishedAt ?? "unknown"} UTC, ` +
+        `Merkle root ${String(manifest.merkleRoot).slice(0, 16)}... ` +
+        "Every leaf, the root, and the manifest hash recomputed in this page match.";
+    } else {
+      verdictBox.textContent =
+        `Manifest does not verify: ${verdict.errors.join("; ")}. ` +
+        "Do not trust this evidence set as the audit output.";
+    }
+  } catch (err) {
+    verdictBox.textContent =
+      err instanceof SyntaxError
+        ? "That file is not valid JSON. Nothing was verified."
+        : `Verification could not run: ${err.message}`;
+  } finally {
+    event.target.value = "";
+  }
+});
+
 function metric(label, value) {
   return `<div class="metric"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`;
 }

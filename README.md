@@ -30,7 +30,7 @@ Missing data is never replaced with a guess. A component without input data is n
 
 Each audit folds every evidence record into one tamper-evident manifest. A leaf is the SHA-256 of the canonical JSON encoding of the six evidence fields (source, endpoint, fetch time, status, cache flag, body hash). Records are deduped and sorted before hashing, so the Merkle root does not depend on fetch completion order. The manifest also carries its own hash over the version, algorithm, wallet, finish time, leaf hashes, and root.
 
-The audit page offers the manifest as a JSON download next to the memo and snapshot. Anyone can check it offline, with no API key, from a clone of this repository:
+The audit page offers the manifest as a JSON download next to the memo and snapshot. The same page also verifies an imported manifest locally with WebCrypto, with no upload, no API key, and no clone: use the Verify an evidence manifest panel, which recomputes every leaf, the Merkle root, and the manifest hash and names each mismatch. Anyone can also check it offline from a clone of this repository:
 
 ```sh
 npm run verify -- wallet-audit-evidence-manifest.json
@@ -96,7 +96,7 @@ Run the test suite with:
 npm test
 ```
 
-The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, the why-this-score driver ranking, and the verify command exit codes. The suite is 133 tests. Test fixtures are labeled as fixtures and are never shown as live data.
+The tests cover base58 validation, the scoring components and normalization, cache expiry, CoinGecko error handling for 401, 429, and 5xx responses, Solana response parsing, a full audit against stub clients, the no-key honesty path, snapshot diffing, the concentration profile, change alerts, the wallet rollup and check first queue, authority and concentration drift, exit-liquidity stress, the groundedness verifier, the why-this-score driver ranking, and the verify command exit codes. The suite is 138 tests, including parity between the in-page verifier and the server verifier on the same manifest. Test fixtures are labeled as fixtures and are never shown as live data.
 
 ## Project layout
 
@@ -120,7 +120,7 @@ src/drivers.js       Why-this-score driver ranking over the five components
 scripts/verify-manifest.js  Offline manifest check, npm run verify
 src/base58.js        Base58 decode and Solana address validation
 src/cache.js         TTL cache
-public/              Browser interface, no build step (filter.js holds the tested token filter and sort)
+public/              Browser interface, no build step (filter.js holds the tested token filter and sort, verify.js the tested in-page manifest verifier)
 tests/               Node test runner suites
 docs/                Architecture notes, demo script, and judge runbook
 ```

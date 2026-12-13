@@ -63,3 +63,5 @@ Say: "This is a triage heuristic, not financial advice. Holder data is
 beta, and the agent never signs or moves funds. LongTail Wallet
 Auditor: know which tokens in your wallet deserve a second look, with
 the evidence attached. Data powered by CoinGecko."
+
+Manifest check without a clone: download the evidence manifest from the audit, import it in the Verify an evidence manifest panel on the same page, and read the verdict. The page recomputes every leaf, the Merkle root, and the manifest hash locally with WebCrypto. Edit one field in a copy and import the copy to see the mismatch named. The CLI check, npm run verify, remains available from a clone.
