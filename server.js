@@ -51,6 +51,7 @@ export const FEATURES = [
   "mcp-exit-stress",
   "mcp-verify-groundedness",
   "holder-share-validation",
+  "usd-validation",
 ];
 
 const auditHits = new Map();

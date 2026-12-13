@@ -62,6 +62,7 @@ test("health names the build and features so a redeploy can be verified", async 
   assert.ok(payload.features.includes("in-page-verify"));
   assert.ok(payload.features.includes("evidence-manifest"));
   assert.ok(payload.features.includes("holder-cliff"));
+  assert.ok(payload.features.includes("usd-validation"));
   assert.ok(payload.features.includes("build-stamp"));
   assert.ok(payload.features.includes("api-error-shape"));
   assert.ok(payload.features.includes("asset-validators"));

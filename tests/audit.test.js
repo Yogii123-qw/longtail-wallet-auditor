@@ -180,3 +180,33 @@ test("inconsistent holder shares read as unknown in the audit, with the reason k
   assert.match(risky.top10Source, /inconsistent/);
   assert.ok(risky.errors.some((e) => /inconsistent/.test(e)));
 });
+
+test("negative USD figures read as unknown, never a negative portfolio, zero stays valid", async () => {
+  const coingecko = stubCoinGecko();
+  const basePrices = coingecko.tokenPrices.bind(coingecko);
+  coingecko.tokenPrices = async (mints) => {
+    const res = await basePrices(mints);
+    // Hand values: risky price -2 times 100 held would be -200 USD total.
+    res.attributes.token_prices.MintRisky = "-2";
+    res.attributes.token_prices.MintCalm = "0";
+    res.attributes.market_cap_usd = { MintRisky: "-100", MintCalm: "0" };
+    res.attributes.total_reserve_in_usd = { MintRisky: "-5", MintCalm: "0" };
+    res.attributes.h24_volume_usd.MintRisky = "-9";
+    return res;
+  };
+  const result = await auditWallet(WALLET, { solana: stubSolana(), coingecko });
+  const risky = result.tokens.find((t) => t.mint === "MintRisky");
+  const calm = result.tokens.find((t) => t.mint === "MintCalm");
+  assert.equal(risky.priceUsd, null);
+  assert.equal(risky.valueUsd, null);
+  assert.equal(risky.marketCapUsd, null);
+  assert.equal(risky.reserveUsd, null);
+  assert.equal(risky.volume24hUsd, null);
+  assert.equal(risky.holderCliff, null);
+  assert.ok(risky.errors.some((e) => /Negative USD/.test(e)));
+  assert.equal(calm.priceUsd, 0);
+  assert.equal(calm.valueUsd, 0);
+  assert.equal(result.portfolio.totalValueUsd, 0);
+  assert.equal(result.portfolio.highRiskValueUsd, 0);
+  assert.ok(!result.csv.includes("-200"));
+});

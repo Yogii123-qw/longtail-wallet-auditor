@@ -21,6 +21,19 @@ const num = (x) => {
   return Number.isFinite(n) ? n : null;
 };
 
+// USD figures cannot be negative. A negative price, market cap, reserve, or
+// volume from upstream is corrupt data, not a negative portfolio: it becomes
+// unknown (null) and is named in the token errors, never clamped to zero,
+// because clamping would invent a worthless token. Zero stays valid.
+const usdNum = (x) => {
+  const n = num(x);
+  return n !== null && n >= 0 ? n : null;
+};
+const isNegativeUsd = (x) => {
+  const n = num(x);
+  return n !== null && n < 0;
+};
+
 async function mapPool(items, limit, worker) {
   const results = new Array(items.length);
   let next = 0;
@@ -97,11 +110,12 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
     }
   }
 
-  const priceOf = (mint) => num(priceAttributes?.token_prices?.[mint]);
+  const priceOf = (mint) => usdNum(priceAttributes?.token_prices?.[mint]);
   for (const holding of holdings) {
     holding.priceUsd = priceOf(holding.mint);
+    holding.negativeUsd = isNegativeUsd(priceAttributes?.token_prices?.[holding.mint]);
     holding.valueUsd =
-      holding.priceUsd !== null && holding.uiAmount !== null
+      holding.priceUsd !== null && holding.uiAmount !== null && holding.uiAmount >= 0
         ? holding.priceUsd * holding.uiAmount
         : null;
   }
@@ -189,6 +203,18 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       }
     }
 
+    const marketCapUsd = usdNum(priceAttributes?.market_cap_usd?.[holding.mint]);
+    const reserveUsd = usdNum(priceAttributes?.total_reserve_in_usd?.[holding.mint]);
+    const volume24hUsd = usdNum(priceAttributes?.h24_volume_usd?.[holding.mint]);
+    if (
+      holding.negativeUsd ||
+      isNegativeUsd(priceAttributes?.market_cap_usd?.[holding.mint]) ||
+      isNegativeUsd(priceAttributes?.total_reserve_in_usd?.[holding.mint]) ||
+      isNegativeUsd(priceAttributes?.h24_volume_usd?.[holding.mint])
+    ) {
+      errors.push("Negative USD figures from CoinGecko were treated as unknown");
+    }
+
     const scored = scoreToken({
       top10Percent,
       poolScore: num(info?.gt_score_details?.pool),
@@ -197,7 +223,7 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       freezeAuthorityActive: chainFreezeActive ?? cgFreezeActive,
       holderCount: num(info?.holders?.count),
       change24hPercent: num(priceAttributes?.h24_price_change_percentage?.[holding.mint]),
-      volume24hUsd: num(priceAttributes?.h24_volume_usd?.[holding.mint]),
+      volume24hUsd,
     });
 
     return {
@@ -211,10 +237,10 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       decimals: holding.decimals,
       priceUsd: holding.priceUsd,
       valueUsd: holding.valueUsd,
-      marketCapUsd: num(priceAttributes?.market_cap_usd?.[holding.mint]),
-      reserveUsd: num(priceAttributes?.total_reserve_in_usd?.[holding.mint]),
+      marketCapUsd,
+      reserveUsd,
       change24hPercent: num(priceAttributes?.h24_price_change_percentage?.[holding.mint]),
-      volume24hUsd: num(priceAttributes?.h24_volume_usd?.[holding.mint]),
+      volume24hUsd,
       gtScore: num(info?.gt_score),
       gtScoreDetails: info?.gt_score_details ?? null,
       holderCount: num(info?.holders?.count),
@@ -224,8 +250,8 @@ export async function auditWallet(address, { solana, coingecko, now = () => new 
       concentration: concentrationProfile(holders?.holders),
       holderCliff: holderCliff({
         top10Percent,
-        marketCapUsd: num(priceAttributes?.market_cap_usd?.[holding.mint]),
-        reserveUsd: num(priceAttributes?.total_reserve_in_usd?.[holding.mint]),
+        marketCapUsd,
+        reserveUsd,
       }),
       topHolders: Array.isArray(holders?.holders)
         ? holders.holders.map((h) => ({
