@@ -37,3 +37,11 @@ test("risk band filter and token search controls are wired", () => {
   assert.match(app, /TokenFilter\.filterTokens/);
   assert.match(app, /No audited tokens match this filter/);
 });
+
+test("token sort control is wired and relabels the list heading", () => {
+  assert.match(html, /id="tokenSort"/);
+  assert.match(html, /value="coverage">Lowest data coverage/);
+  assert.match(html, /id="tokenListHeading"/);
+  assert.match(app, /TokenFilter\.sortTokens/);
+  assert.match(app, /tokenSort.*addEventListener\("change", renderTokens\)/);
+});

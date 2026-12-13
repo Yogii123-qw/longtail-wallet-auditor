@@ -146,10 +146,20 @@ function renderResult(result) {
 function renderTokens() {
   const result = lastResult;
   if (!result) return;
-  const visible = window.TokenFilter.filterTokens(result.tokens, {
-    band: $("bandFilter").value,
-    query: $("tokenSearch").value,
-  });
+  const sortKey = $("tokenSort").value;
+  const visible = window.TokenFilter.sortTokens(
+    window.TokenFilter.filterTokens(result.tokens, {
+      band: $("bandFilter").value,
+      query: $("tokenSearch").value,
+    }),
+    sortKey,
+  );
+  $("tokenListHeading").textContent = {
+    risk: "Tokens ranked by risk",
+    value: "Tokens by highest value",
+    score: "Tokens by highest score",
+    coverage: "Tokens by lowest data coverage",
+  }[sortKey] ?? "Tokens ranked by risk";
   $("filterCount").textContent =
     `Showing ${visible.length} of ${result.tokens.length} audited tokens.`;
   if (result.tokens.length === 0) {
@@ -224,6 +234,7 @@ function renderTokens() {
 }
 
 $("bandFilter").addEventListener("change", renderTokens);
+$("tokenSort").addEventListener("change", renderTokens);
 $("tokenSearch").addEventListener("input", renderTokens);
 
 $("auditForm").addEventListener("submit", async (event) => {

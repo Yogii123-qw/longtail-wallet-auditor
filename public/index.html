@@ -82,7 +82,7 @@
     <div id="exitPanel"></div>
     <div id="groundedPanel"></div>
     <div class="table-head">
-      <h3>Tokens ranked by risk</h3>
+      <h3 id="tokenListHeading">Tokens ranked by risk</h3>
       <span class="attribution">On-chain data powered by <a href="https://www.geckoterminal.com" rel="noopener" target="_blank">GeckoTerminal</a> via the <a href="https://www.coingecko.com/en/api" rel="noopener" target="_blank">CoinGecko</a> API. Data powered by CoinGecko.</span>
     </div>
     <div class="filter-row">
@@ -95,6 +95,15 @@
           <option value="Moderate">Moderate</option>
           <option value="Lower">Lower</option>
           <option value="Not scored">Not scored</option>
+        </select>
+      </div>
+      <div>
+        <label for="tokenSort">Sort tokens</label>
+        <select id="tokenSort">
+          <option value="risk">Risk rank</option>
+          <option value="value">Highest value</option>
+          <option value="score">Highest score</option>
+          <option value="coverage">Lowest data coverage</option>
         </select>
       </div>
       <div class="filter-search">
